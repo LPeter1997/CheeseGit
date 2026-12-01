@@ -25,6 +25,9 @@ internal static class Program
     /// <summary>In snapshot mode, open the command log panel.</summary>
     public static bool SnapshotCommandLog { get; } = Env("CHEESEGIT_SNAPSHOT_LOG") == "1";
 
+    /// <summary>UI zoom in percent for the snapshot (see <c>MainViewModel.UiScaleChoices</c>).</summary>
+    public static string? SnapshotScale { get; } = Env("CHEESEGIT_SNAPSHOT_SCALE");
+
     /// <summary>In snapshot mode, show diffs side by side.</summary>
     public static bool SnapshotSplit { get; } = Env("CHEESEGIT_SNAPSHOT_SPLIT") == "1";
 

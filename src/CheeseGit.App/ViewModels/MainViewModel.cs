@@ -57,6 +57,7 @@ public sealed partial class MainViewModel : ObservableObject, IAppShell, IDispos
             this.OnPropertyChanged(nameof(this.HasTabs));
             this.SaveTabs();
         };
+        this.UiScale = NearestUiScale(store.Settings.UiScale);
         this.ThemeOptions = ThemeManager.Choices.Select(c => new ThemeOption(c, this)).ToList();
         themes.Changed += () =>
         {
@@ -252,6 +253,39 @@ public sealed partial class MainViewModel : ObservableObject, IAppShell, IDispos
     }
 
     public void PreviewTheme(string? choice) => this.Themes.Preview(choice);
+
+    /// <summary>
+    /// UI zoom steps in percent. The system's display scaling still applies underneath: this is for screens where
+    /// that is too small for someone (or not set), and it scales everything, including the diff and the graph.
+    /// </summary>
+    public static IReadOnlyList<int> UiScaleChoices { get; } = [80, 90, 100, 110, 125, 150, 175, 200];
+
+    /// <summary>The UI zoom in percent; the window scales its content (and popups) live when it changes.</summary>
+    [ObservableProperty]
+    public partial int UiScale { get; private set; }
+
+    public void SetUiScale(int percent)
+    {
+        this.UiScale = NearestUiScale(percent);
+        this.Settings.UiScale = this.UiScale;
+        this.store.Save();
+        if (this.Dialog is SettingsDialogViewModel settings) settings.SyncUiScale(this.UiScale);
+    }
+
+    /// <summary>Ctrl+plus / Ctrl+minus: one step up or down the choices; 0 resets to 100%.</summary>
+    public void StepUiScale(int direction)
+    {
+        if (direction == 0)
+        {
+            this.SetUiScale(100);
+            return;
+        }
+        var index = UiScaleChoices.ToList().IndexOf(this.UiScale);
+        this.SetUiScale(UiScaleChoices[Math.Clamp(index + Math.Sign(direction), 0, UiScaleChoices.Count - 1)]);
+    }
+
+    /// <summary>A hand-edited or out-of-range setting snaps to the closest choice.</summary>
+    private static int NearestUiScale(int percent) => UiScaleChoices.MinBy(c => Math.Abs(c - percent));
 
     public void SetDiffViewMode(DiffViewMode mode)
     {

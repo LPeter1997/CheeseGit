@@ -15,7 +15,7 @@
         <DataTemplate x:DataType="vm:CommitRow">
           <Border Classes="commit-row" Classes.selected="{Binding IsSelected}" Height="50" PointerPressed="OnRowPressed" ToolTip.Tip="{Binding ToolTip}" ToolTip.ShowDelay="900">
             <Grid ColumnDefinitions="Auto,*">
-              <c:GraphCell Commit="{Binding}" IsHead="{Binding IsHead}" Lanes="{Binding Owner.GraphLanes}" IsVisible="{Binding !Owner.IsSearching}"
+              <c:GraphCell Commit="{Binding}" IsHead="{Binding IsHead}" IsLocalOnly="{Binding IsLocalOnly}" Lanes="{Binding Owner.GraphLanes}" IsVisible="{Binding !Owner.IsSearching}"
                            HeadBrush="{DynamicResource Fg}" HollowBrush="{DynamicResource Bg}" Command="{Binding Owner.CheckoutCommand}"
                            HighlightColor="{Binding Owner.HighlightColor}" Fade="{Binding Owner.GraphFade}" />
               <Grid Grid.Column="1" Classes="commit-text" RowDefinitions="*,Auto,Auto,*" Margin="{Binding Owner.TextMargin}" Opacity="{Binding TextOpacity}">

@@ -31,6 +31,9 @@ public sealed class GraphCell : Control
 
     public static readonly StyledProperty<bool> IsHeadProperty = AvaloniaProperty.Register<GraphCell, bool>(nameof(IsHead));
 
+    /// <summary>Bound rather than read from <see cref="Commit"/> at render: the markers arrive after the graph.</summary>
+    public static readonly StyledProperty<bool> IsLocalOnlyProperty = AvaloniaProperty.Register<GraphCell, bool>(nameof(IsLocalOnly));
+
     public static readonly StyledProperty<IBrush?> HeadBrushProperty = AvaloniaProperty.Register<GraphCell, IBrush?>(nameof(HeadBrush));
 
     /// <summary>Fill of local-only (hollow) dots.</summary>
@@ -60,7 +63,7 @@ public sealed class GraphCell : Control
 
     static GraphCell()
     {
-        AffectsRender<GraphCell>(CommitProperty, IsHeadProperty, HeadBrushProperty, HollowBrushProperty, HighlightColorProperty, FadeProperty);
+        AffectsRender<GraphCell>(CommitProperty, IsHeadProperty, IsLocalOnlyProperty, HeadBrushProperty, HollowBrushProperty, HighlightColorProperty, FadeProperty);
         AffectsMeasure<GraphCell>(LanesProperty);
     }
 
@@ -80,6 +83,12 @@ public sealed class GraphCell : Control
     {
         get => this.GetValue(IsHeadProperty);
         set => this.SetValue(IsHeadProperty, value);
+    }
+
+    public bool IsLocalOnly
+    {
+        get => this.GetValue(IsLocalOnlyProperty);
+        set => this.SetValue(IsLocalOnlyProperty, value);
     }
 
     public IBrush? HeadBrush
@@ -127,7 +136,7 @@ public sealed class GraphCell : Control
             : null;
         using (context.PushClip(new Rect(this.Bounds.Size)))
         {
-            DrawRow(context, view.Layout, commit.Row, this.Bounds.Height, commit.IsLocalOnly, this.HollowBrush, ring, this.HighlightColor, this.Fade);
+            DrawRow(context, view.Layout, commit.Row, this.Bounds.Height, this.IsLocalOnly, this.HollowBrush, ring, this.HighlightColor, this.Fade);
         }
     }
 

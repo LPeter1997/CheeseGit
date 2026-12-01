@@ -169,10 +169,8 @@ public sealed partial class StashViewModel : ObservableObject
             var index = await IndexOfAsync(repo, oid, ct);
             return (object)(pop ? await repo.StashPopAsync(index, ct) : await repo.StashApplyAsync(index, ct));
         }, blocking: true);
-        if (result is StashApplyResult.Conflicts)
-        {
-            this.Tab.Shell.ShowInfo("The stash was applied with conflicts and kept. Resolve them in the staging list.");
-        }
+        // Paused like a merge (a toast alone was missed): resolve the conflicts, or undo the apply.
+        if (result is StashApplyResult.Conflicts) await this.Tab.OpenConflictsAfterAsync();
     }
 
     internal async Task DropAsync(StashRow row)

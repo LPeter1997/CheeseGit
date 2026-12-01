@@ -30,7 +30,11 @@ public sealed partial class CommitRow(HistoryViewModel owner, int row, Oid oid) 
 
     public bool IsHead => this.Owner.HeadOid == this.Oid;
 
-    public bool IsLocalOnly => this.Owner.View?.IsLocalOnly(this.Row) ?? false;
+    public bool IsLocalOnly => this.Owner.IsLocalOnly(this.Oid);
+
+    private static readonly System.ComponentModel.PropertyChangedEventArgs IsLocalOnlyChanged = new(nameof(IsLocalOnly));
+
+    internal void NotifyLocalOnly() => this.OnPropertyChanged(IsLocalOnlyChanged);
 
     /// <summary>Undo is offered on the commit HEAD's branch points to (not while browsing history).</summary>
     public bool CanUndo => this.IsHead && !this.Owner.BrowsingHistory;
@@ -341,10 +345,24 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         if ((changed & (SnapshotParts.Refs | SnapshotParts.Head | SnapshotParts.Remotes)) != 0) this.Reload();
     }
 
-    /// <summary>Completes when no load is running (or queued): the rows and the branch list match the snapshot.</summary>
-    internal Task WhenIdleAsync() => this.idle?.Task ?? Task.CompletedTask;
+    /// <summary>Completes when no load is running (or queued): the rows, the branch list and the local-only markers match the snapshot.</summary>
+    internal async Task WhenIdleAsync()
+    {
+        while (this.idle?.Task is { } load || !this.localOnlyTask.IsCompleted)
+        {
+            await (this.idle?.Task ?? this.localOnlyTask);
+        }
+    }
 
     private TaskCompletionSource? idle;
+
+    /// <summary>Commits not on <see cref="localOnlyRemote"/>, drawn hollow; the previous load's set until the new one arrives.</summary>
+    private IReadOnlySet<Oid> localOnly = new HashSet<Oid>();
+    private string? localOnlyRemote;
+    private CancellationTokenSource? localOnlyCancel;
+    private Task localOnlyTask = Task.CompletedTask;
+
+    internal bool IsLocalOnly(Oid oid) => this.localOnly.Contains(oid);
 
     private async void Reload()
     {
@@ -362,10 +380,14 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
             {
                 this.loadQueued = false;
                 var remote = this.Tab.Remote.Active;
-                var graph = await this.Tab.ReadAsync("Load history", repo => repo.LoadHistoryAsync(new HistoryRequest(Remote: remote)));
+                // The local-only walk runs after the graph is shown (FindLocalOnly), not inside the load.
+                var graph = await this.Tab.ReadAsync("Load history", repo => repo.LoadHistoryAsync(new HistoryRequest(Remote: remote, LocalOnly: false)));
                 if (graph is null || this.stop.IsCancellationRequested) return;
                 this.graph = graph;
+                // Another remote's markers would be wrong, not just stale.
+                if (remote != this.localOnlyRemote) this.SetLocalOnly(new HashSet<Oid>(), remote);
                 await this.LayoutAsync();
+                this.FindLocalOnly(graph, remote);
                 _ = this.OfferCommitGraphAsync(graph.Dag.Count);
             }
             while (this.loadQueued && !this.stop.IsCancellationRequested);
@@ -377,6 +399,54 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
             this.idle?.TrySetResult();
             this.idle = null;
         }
+    }
+
+    /// <summary>
+    /// Finds the local-only commits for <paramref name="graph"/> in the background. It does not hold up the
+    /// next load: with thousands of remote branches it is the slowest read of a load (33-45 s on a busy
+    /// Windows machine), and a later graph cancels it, since its answer would be for refs that moved.
+    /// </summary>
+    private void FindLocalOnly(HistoryGraph graph, string? remote)
+    {
+        this.localOnlyCancel?.Cancel();
+        this.localOnlyCancel = null;
+        if (remote is null)
+        {
+            this.SetLocalOnly(new HashSet<Oid>(), null);
+            return;
+        }
+        var cancel = CancellationTokenSource.CreateLinkedTokenSource(this.stop.Token);
+        this.localOnlyCancel = cancel;
+        this.localOnlyTask = Run();
+
+        async Task Run()
+        {
+            HashSet<Oid>? found;
+            try
+            {
+                found = await this.Tab.ReadAsync("Find local-only commits", repo => repo.LocalOnlyCommitsAsync(graph, remote, cancel.Token));
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            finally
+            {
+                if (this.localOnlyCancel == cancel) this.localOnlyCancel = null;
+                cancel.Dispose();
+            }
+            if (found is null || !ReferenceEquals(graph, this.graph)) return;
+            this.SetLocalOnly(found, remote);
+        }
+    }
+
+    private void SetLocalOnly(IReadOnlySet<Oid> commits, string? remote)
+    {
+        this.localOnlyRemote = remote;
+        if (commits.Count == 0 && this.localOnly.Count == 0) return;
+        this.localOnly = commits;
+        // Every row, not just those on screen: a realized row off screen would keep its old dot.
+        foreach (var row in this.Rows) row.NotifyLocalOnly();
     }
 
     /// <summary>

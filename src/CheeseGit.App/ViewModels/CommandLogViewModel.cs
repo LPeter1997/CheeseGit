@@ -127,9 +127,26 @@ public sealed partial class OperationEntry(long id, string label, string reposit
 
     internal void MarkFailed(string message) => this.Error = DisplayText.Escape(message.Trim());
 
-    /// <summary>Folds another background run into this row; only the latest run's calls are kept.</summary>
+    /// <summary>
+    /// The slowest earlier run of a folded row, kept beside the latest one: a report showed
+    /// "Refresh ×9" with one fast run, and nothing of the slow ones while git crawled.
+    /// </summary>
+    private (DateTimeOffset Started, TimeSpan Elapsed, CommandCall[] Calls)? slowest;
+
+    /// <summary>From the run's start to the end of its last call.</summary>
+    private TimeSpan RunElapsed => this.Calls.Count == 0 ? TimeSpan.Zero : this.Calls.Max(c => c.Started + c.Elapsed) - this.Started;
+
+    /// <summary>The slowest earlier run, if it was slower than the latest one.</summary>
+    private (DateTimeOffset Started, TimeSpan Elapsed, CommandCall[] Calls)? SlowerRun =>
+        this.slowest is { } s && s.Elapsed > this.RunElapsed ? s : null;
+
+    /// <summary>Folds another background run into this row; the latest run's calls are shown, the slowest earlier run is kept for reports.</summary>
     internal void Repeat(long id, DateTimeOffset started)
     {
+        if (this.Calls.Count > 0 && this.RunElapsed is var elapsed && (this.slowest is not { } s || elapsed > s.Elapsed))
+        {
+            this.slowest = (this.Started, elapsed, [.. this.Calls]);
+        }
         this.Id = id;
         this.Started = started;
         this.OnPropertyChanged(nameof(this.TimeText));
@@ -141,8 +158,9 @@ public sealed partial class OperationEntry(long id, string label, string reposit
     {
         if (this.Calls.Count == 0) return;
         var calls = this.Calls.Count == 1 ? "1 call" : $"{this.Calls.Count} calls";
-        var end = this.Calls.Max(c => c.Started + c.Elapsed);
-        this.Summary = $"{calls} · {CommandCall.FormatElapsed(end - this.Started)}" + (this.Background ? " · background" : "");
+        this.Summary = $"{calls} · {CommandCall.FormatElapsed(this.RunElapsed)}"
+            + (this.SlowerRun is { } slower ? $" (slowest run {CommandCall.FormatElapsed(slower.Elapsed)})" : "")
+            + (this.Background ? " · background" : "");
     }
 
     /// <summary>The row as text; with <paramref name="anonymizer"/>, every private part goes through it (problem reports).</summary>
@@ -152,10 +170,19 @@ public sealed partial class OperationEntry(long id, string label, string reposit
         var sb = new StringBuilder();
         sb.Append($"[{this.Started.ToLocalTime():yyyy-MM-dd HH:mm:ss}] {Scrub(this.Title)} ({Scrub(this.Repository)}){(this.Failed ? " FAILED" : "")}\n");
         if (this.Error is { } error) sb.Append("  ").Append(Scrub(error)).Append('\n');
-        foreach (var call in this.Calls)
+        void AppendCalls(IEnumerable<CommandCall> calls)
         {
-            sb.Append($"  $ {call.CommandLineFor(anonymizer)}\n    exit {call.ExitCode}, {call.Elapsed.TotalMilliseconds:0} ms\n");
-            if (call.HasStderr) sb.Append("    ").Append(call.StderrFor(anonymizer).Replace("\n", "\n    ")).Append('\n');
+            foreach (var call in calls)
+            {
+                sb.Append($"  $ {call.CommandLineFor(anonymizer)}\n    exit {call.ExitCode}, {call.Elapsed.TotalMilliseconds:0} ms\n");
+                if (call.HasStderr) sb.Append("    ").Append(call.StderrFor(anonymizer).Replace("\n", "\n    ")).Append('\n');
+            }
+        }
+        AppendCalls(this.Calls);
+        if (this.SlowerRun is { } slower)
+        {
+            sb.Append($"  slowest earlier run, at {slower.Started.ToLocalTime():HH:mm:ss} ({CommandCall.FormatElapsed(slower.Elapsed)}):\n");
+            AppendCalls(slower.Calls);
         }
         return sb.ToString();
     }

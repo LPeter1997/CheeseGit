@@ -127,20 +127,52 @@ public class StashTests
     }
 
     [AvaloniaFact]
-    public async Task Popping_into_a_conflict_keeps_the_entry_and_says_so()
+    public async Task Popping_into_a_conflict_opens_the_conflict_dialog_and_abort_puts_the_files_back()
     {
         using var repo = Stashes();
         repo.CommitFile("src/config.ts", "export const config = { debug: false };\n", "meanwhile");
         using var app = await AppHarness.OpenAsync(repo);
         var stash = await OpenStashAsync(app, 3);
 
-        var popping = stash.Rows[2].PopCommand.ExecuteAsync(null);
+        _ = stash.Rows[2].PopCommand.ExecuteAsync(null);
         await ConfirmAsync(app, "Apply and remove this stash?");
-        await popping;
-
-        Assert.Contains(app.Main.Alerts, a => a.Message == "The stash was applied with conflicts and kept. Resolve them in the staging list.");
+        // Paused like a merge: a toast alone was missed, leaving markers in the files.
+        await AppHarness.Until(() => app.Main.Dialog is ConflictDialogViewModel { Loaded: true }, "the conflict dialog");
+        var dialog = (ConflictDialogViewModel)app.Main.Dialog!;
+        Assert.Equal("Stash conflicts", dialog.Title);
+        Assert.Equal($"Applying \"config overhaul\" to {repo.CurrentBranch()}", dialog.Subtitle);
+        Assert.True(dialog.CanAbortOperation);
+        Assert.Equal("src/config.ts", Assert.Single(dialog.Files).DisplayPath);
+        Assert.Equal("Stash \"config overhaul\" applied with 1 conflicted file", app.Tab.OperationBanner);
         Assert.Equal(3, stash.Rows.Count);
-        Assert.Contains("src/config.ts", repo.Raw("diff", "--name-only", "--diff-filter=U"));
+
+        await dialog.AbortCommand.ExecuteAsync(null);
+        Assert.Null(app.Main.Dialog);
+        Assert.Equal("", repo.Raw("status", "--porcelain").Trim());
+        Assert.Equal(3, repo.Raw("stash", "list").Trim().Split('\n').Length);
+        await AppHarness.Until(() => !app.Tab.HasOperation, "the banner to go");
+    }
+
+    [AvaloniaFact]
+    public async Task Completing_a_conflicted_pop_keeps_the_resolution_and_drops_the_entry()
+    {
+        using var repo = Stashes();
+        repo.CommitFile("src/config.ts", "export const config = { debug: false };\n", "meanwhile");
+        using var app = await AppHarness.OpenAsync(repo);
+        var stash = await OpenStashAsync(app, 3);
+
+        _ = stash.Rows[2].PopCommand.ExecuteAsync(null);
+        await ConfirmAsync(app, "Apply and remove this stash?");
+        await AppHarness.Until(() => app.Main.Dialog is ConflictDialogViewModel { Loaded: true }, "the conflict dialog");
+        var dialog = (ConflictDialogViewModel)app.Main.Dialog!;
+        dialog.Files[0].ChooseIncomingCommand.Execute(null);
+        await dialog.CompleteCommand.ExecuteAsync(null);
+
+        Assert.Null(app.Main.Dialog);
+        Assert.Contains("debug: true", repo.ReadNormalized("src/config.ts"));
+        Assert.Equal(2, repo.Raw("stash", "list").Trim().Split('\n').Length);
+        Assert.Contains(app.Main.Alerts, a => a.Message == "Applied stash \"config overhaul\"");
+        await AppHarness.Until(() => !app.Tab.HasOperation && stash.Rows.Count == 2, "the entry to go");
     }
 
     [AvaloniaFact]

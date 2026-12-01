@@ -388,6 +388,22 @@ public class HistoryAndRemoteTests
         Assert.Equal([Oid.ParseHex(clone.Head())], graph.LocalOnly);
     }
 
+    [Fact]
+    public async Task Local_only_can_be_found_after_the_graph()
+    {
+        var (origin, clone) = ClonedWithPushedCommit();
+        using var _o = origin;
+        using var _c = clone;
+        clone.Raw("switch", "-q", "-c", "local-only-branch");
+        clone.Write("local.txt", "local");
+        clone.CommitAll("local commit");
+        using var git = await clone.OpenAsync();
+
+        var graph = await git.LoadHistoryAsync(new HistoryRequest(Remote: "origin", LocalOnly: false));
+        Assert.Empty(graph.LocalOnly);
+        Assert.Equal([Oid.ParseHex(clone.Head())], await git.LocalOnlyCommitsAsync(graph, "origin"));
+    }
+
     /// <summary>
     /// A show-ref per branch made each load take 8-23 s with 70 branches on
     /// Windows (100-600 ms per git process). The count must not grow with branches.

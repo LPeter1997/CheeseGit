@@ -31,6 +31,22 @@ public sealed partial class Anonymizer
         "https", "http", "ssh", "git", "github", "gitlab", "bitbucket", "codeberg", "com", "org",
     };
 
+    /// <summary>
+    /// Words of git's own output and command lines. A ref or path segment that is one of these
+    /// (<c>pull/123</c>, <c>dependabot/…</c>, a <c>local/</c> folder) is not looked for on its own
+    /// by <see cref="Scrub"/>: in a repository with 15k refs such segments turned
+    /// <c>git pull</c>, <c>--branch</c>, <c>HEAD^{commit}</c> and "local objects" into gibberish.
+    /// The whole names are still scrambled, and so are these words in free text.
+    /// </summary>
+    private static readonly HashSet<string> GitWords = new(StringComparer.Ordinal)
+    {
+        "add", "apply", "bisect", "blame", "blob", "branch", "branches", "checkout", "cherry", "cherry-pick", "clean", "clone",
+        "commit", "commits", "config", "default", "delete", "deleted", "delta", "diff", "done", "fetch", "from", "local",
+        "log", "merge", "new", "object", "objects", "pack", "pull", "push", "rebase", "remote", "reset", "restore",
+        "revert", "show", "status", "switch", "tag", "tree", "update", "worktree",
+        "dependabot", "Dependabot", "renovate",
+    };
+
     private const int MaxExtension = 8;
 
     private readonly byte[] salt;
@@ -123,13 +139,13 @@ public sealed partial class Anonymizer
     /// </summary>
     public void AddPath(string path)
     {
-        this.Add(path, TokenKind.Path);
+        this.AddSegment(path, TokenKind.Path);
         var trimmed = path.TrimEnd('/', '\\');
         for (var i = trimmed.Length - 1; i > 0; i--)
         {
             if (trimmed[i] is not ('/' or '\\')) continue;
-            this.Add(trimmed[..i], TokenKind.Path);
-            if (i == trimmed.LastIndexOfAny(['/', '\\'])) this.Add(trimmed[(i + 1)..], TokenKind.Path);
+            this.AddSegment(trimmed[..i], TokenKind.Path);
+            if (i == trimmed.LastIndexOfAny(['/', '\\'])) this.AddSegment(trimmed[(i + 1)..], TokenKind.Path);
         }
     }
 
@@ -141,7 +157,7 @@ public sealed partial class Anonymizer
             if (!fullName.StartsWith(prefix, StringComparison.Ordinal)) continue;
             var shortName = fullName[prefix.Length..];
             this.Add(shortName, TokenKind.Text);
-            foreach (var segment in shortName.Split('/')) this.Add(segment, TokenKind.Text);
+            foreach (var segment in shortName.Split('/')) this.AddSegment(segment, TokenKind.Text);
             break;
         }
         this.Add(fullName, TokenKind.Text);
@@ -152,6 +168,12 @@ public sealed partial class Anonymizer
     {
         this.Add(url, TokenKind.Url);
         if (url.EndsWith(".git", StringComparison.Ordinal)) this.Add(url[..^4], TokenKind.Url);
+    }
+
+    /// <summary>A token that may be a single word; see <see cref="GitWords"/>.</summary>
+    private void AddSegment(string segment, TokenKind kind)
+    {
+        if (!GitWords.Contains(segment.TrimEnd('/', '\\'))) this.Add(segment, kind);
     }
 
     private void Add(string token, TokenKind kind)

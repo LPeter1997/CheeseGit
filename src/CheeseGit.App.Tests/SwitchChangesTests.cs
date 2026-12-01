@@ -97,7 +97,7 @@ public class SwitchChangesTests
     /// and other's commit touch the same file. The changes now go through the stash and are merged.
     /// </summary>
     [AvaloniaFact]
-    public async Task Bring_merges_changes_git_refuses_to_carry_and_reports_conflicts()
+    public async Task Bring_merges_changes_git_refuses_to_carry_and_pauses_on_conflicts()
     {
         using var repo = TempRepo.Init();
         repo.Write("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n");
@@ -119,17 +119,48 @@ public class SwitchChangesTests
         await AppHarness.Until(() => app.Tab.StashCount == 0 && app.UnstagedPaths.Count == 1, "the merged change");
         Assert.Empty(app.Main.Alerts);
 
-        // Back to main, which changes line 8 the other way: a conflict, said so, with the stash kept.
+        // Back to main, which changes line 8 the other way: a conflict pauses the switch and opens the
+        // conflict dialog, with the stash kept. A toast alone was missed and left the markers in the files.
         repo.Raw("commit", "-q", "-am", "keep");
         repo.Raw("switch", "-q", main);
-        repo.Write("a.txt", "1\n2\n3\n4\n5\n6\n7\n8 on main\n");
+        var mine = "1\n2\n3\n4\n5\n6\n7\n8 on main\n";
+        repo.Write("a.txt", mine);
         await AppHarness.Until(() => app.Tab.BranchText == main && app.UnstagedPaths.Count == 1, "the new change on main");
-        (_, other) = await RowAsync(app, "other");
-        await other.SwitchCommand.ExecuteAsync(null);
+        var dialog = await SwitchWithConflictsAsync(app);
         Assert.Equal("other", repo.CurrentBranch());
         Assert.Contains("UU a.txt", Porcelain(repo));
-        Assert.Contains(app.Main.Alerts, a => !a.IsError && a.Message.StartsWith("Your changes conflict with other.", StringComparison.Ordinal));
-        await AppHarness.Until(() => app.Tab.StashCount == 1, "the kept stash entry");
+        Assert.Equal("Switch conflicts", dialog.Title);
+        Assert.Equal($"Bringing your changes from {main} to other", dialog.Subtitle);
+        Assert.False(dialog.NeedsMessage);
+        Assert.Equal("a.txt", Assert.Single(dialog.Files).DisplayPath);
+        Assert.Equal(1, app.Tab.StashCount);
+        Assert.StartsWith($"Switch from {main} in progress", app.Tab.OperationBanner);
+        Assert.Equal("Switch in progress", app.Tab.Staging.CommitButtonText);
+
+        // Abort: back on main with the change as it was, nothing left in the stash.
+        await dialog.AbortCommand.ExecuteAsync(null);
+        Assert.Null(app.Main.Dialog);
+        Assert.Equal(main, repo.CurrentBranch());
+        Assert.Equal(" M a.txt\n", Porcelain(repo).Replace("\r", ""));
+        Assert.Equal(mine, File.ReadAllText(Path.Combine(repo.Path, "a.txt")).Replace("\r", ""));
+        await AppHarness.Until(() => app.Tab.StashCount == 0 && !app.Tab.HasOperation, "the switch to be undone");
+
+        // Again, and complete it keeping the incoming side (the changes brought): the copy goes.
+        dialog = await SwitchWithConflictsAsync(app);
+        dialog.Files[0].ChooseIncomingCommand.Execute(null);
+        await dialog.CompleteCommand.ExecuteAsync(null);
+        Assert.Null(app.Main.Dialog);
+        Assert.Equal("other", repo.CurrentBranch());
+        Assert.Equal(mine, File.ReadAllText(Path.Combine(repo.Path, "a.txt")).Replace("\r", ""));
+        await AppHarness.Until(() => app.Tab.StashCount == 0 && !app.Tab.HasOperation, "the switch to finish");
+    }
+
+    private static async Task<ConflictDialogViewModel> SwitchWithConflictsAsync(AppHarness app)
+    {
+        var (_, other) = await RowAsync(app, "other");
+        _ = other.SwitchCommand.ExecuteAsync(null);
+        await AppHarness.Until(() => app.Main.Dialog is ConflictDialogViewModel { Loaded: true }, "the conflict dialog");
+        return (ConflictDialogViewModel)app.Main.Dialog!;
     }
 
     [AvaloniaFact]

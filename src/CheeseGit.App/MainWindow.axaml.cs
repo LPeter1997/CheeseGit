@@ -108,10 +108,18 @@ public partial class MainWindow : Window, IPlatformServices
         if (this.ViewModel is not { } vm) return;
         vm.Platform = this;
         this.BuildThemeMenu(vm);
+        this.ApplyUiScale(vm.UiScale);
         vm.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(MainViewModel.UiScale)) this.ApplyUiScale(vm.UiScale);
             if (e.PropertyName == nameof(MainViewModel.Dialog) && vm.Dialog is not null) Dispatcher.UIThread.Post(this.FocusDialog, DispatcherPriority.Loaded);
         };
+    }
+
+    private void ApplyUiScale(int percent)
+    {
+        var scale = percent / 100.0;
+        this.ScaleRoot.LayoutTransform = new Avalonia.Media.ScaleTransform(scale, scale);
     }
 
     /// <summary>A new dialog takes the keyboard: its first text box, else the dialog itself (so Escape and Enter reach it).</summary>
@@ -179,6 +187,7 @@ public partial class MainWindow : Window, IPlatformServices
             if (row is not null) (row.Area == Core.Repository.DiffArea.Staged ? staging.Staged : staging.Unstaged).Click(row, false, false);
         }
         if (Program.SnapshotTheme is { } theme) vm.Themes.Select(theme);
+        if (int.TryParse(Program.SnapshotScale, out var scale)) vm.SetUiScale(scale);
         if (Program.SnapshotCommandLog) vm.CommandLog.IsOpen = true;
         if (Program.SnapshotSplit) vm.SetDiffViewMode(Services.DiffViewMode.Split);
         switch (Program.SnapshotDialog)
@@ -196,7 +205,10 @@ public partial class MainWindow : Window, IPlatformServices
             case "about": vm.ShowAboutCommand.Execute(null); break;
             case "report": await vm.ReportProblemCommand.ExecuteAsync(null); break;
             case "create": vm.ShowCreateRepositoryCommand.Execute(null); break;
-            case "clone": vm.ShowCloneRepositoryCommand.Execute(null); break;
+            case "clone":
+                vm.ShowCloneRepositoryCommand.Execute(null);
+                if (Program.SnapshotSearch is { } url && vm.Dialog is CloneRepositoryDialogViewModel clone) clone.Url = url;
+                break;
             case "branches":
                 await WaitAsync(() => vm.SelectedTab?.History.Branches.Count > 0 || this.GetVisualDescendants().OfType<Views.RepoView>().Any());
                 this.GetVisualDescendants().OfType<Views.RepoView>().FirstOrDefault(v => v.IsEffectivelyVisible)?.OpenBranchDropdown();
@@ -213,9 +225,14 @@ public partial class MainWindow : Window, IPlatformServices
             case "add-remote" when vm.SelectedTab?.Remote is { } remote:
                 remote.AddRemoteCommand.Execute(null);
                 break;
-            case "conflicts" when vm.SelectedTab is { } conflictTab:
+            case "conflicts" or "conflict-tools" when vm.SelectedTab is { } conflictTab:
                 await WaitAsync(() => conflictTab.CanResolveOperation);
                 _ = conflictTab.ResolveConflictsCommand.ExecuteAsync(null);
+                if (Program.SnapshotDialog != "conflict-tools") break;
+                // The first row's merge tool menu.
+                await WaitAsync(() => vm.Dialog is ConflictDialogViewModel { Loaded: true } && this.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "ToolMenu" && b.IsEffectivelyVisible));
+                await Task.Delay(100);
+                if (this.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "ToolMenu" && b.IsEffectivelyVisible) is { } menu) menu.Flyout?.ShowAt(menu);
                 break;
             case "cherry-pick" when vm.SelectedTab is { } pickTab:
                 // With CHEESEGIT_SNAPSHOT_HISTORY=<row>: that row and the one below it are selected.
@@ -354,12 +371,25 @@ public partial class MainWindow : Window, IPlatformServices
             staging.CommitCommand.Execute(null);
             e.Handled = true;
         }
+        else if (ctrl && UiScaleStep(e.Key) is { } step && this.ViewModel is { } zoomed)
+        {
+            zoomed.StepUiScale(step);
+            e.Handled = true;
+        }
         else if (e.Key == Key.Escape && this.ViewModel?.Dialog is { CanClose: true } dialog)
         {
             dialog.Cancel();
             e.Handled = true;
         }
     }
+
+    private static int? UiScaleStep(Key key) => key switch
+    {
+        Key.OemPlus or Key.Add => 1,
+        Key.OemMinus or Key.Subtract => -1,
+        Key.D0 or Key.NumPad0 => 0,
+        _ => null,
+    };
 
     private void OnAnyPointer(object? sender, PointerEventArgs e) => this.SetShift((e.KeyModifiers & KeyModifiers.Shift) != 0);
 

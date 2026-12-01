@@ -217,4 +217,47 @@ public class BranchListTests
         // Remote-only branches are not in the graph (only the remote's default branch is): no toggle.
         Assert.All(list.Items.OfType<RemoteBranchRow>(), r => Assert.False(r.HasGraph));
     }
+
+    [AvaloniaFact]
+    public async Task A_stale_list_stays_up_without_the_loading_label()
+    {
+        var (repo, bare) = RepoWithRemote();
+        using var _ = repo;
+        using var __ = bare;
+        using var app = await AppHarness.OpenAsync(repo);
+        var list = await OpenAsync(app);
+        Assert.False(list.ShowLoading);
+        list.IsOpen = false;
+
+        repo.Raw("branch", "newer");
+        await app.Tab.Session!.RefreshAsync(Core.Repository.SnapshotParts.All);
+        await AppHarness.Until(() => !list.IsLoaded, "the list to go stale");
+        // The label drew over the first row of the old list (a report's screenshot).
+        Assert.True(list.HasItems);
+        Assert.False(list.ShowLoading);
+
+        list.IsOpen = true;
+        await AppHarness.Until(() => list.IsLoaded, "the new list");
+        Assert.Contains("newer", Names(list));
+    }
+
+    [AvaloniaFact]
+    public async Task Local_only_markers_arrive_after_the_graph()
+    {
+        var (repo, bare) = RepoWithRemote();
+        using var _ = repo;
+        using var __ = bare;
+        repo.CommitFile("d.txt", "d\n", "not pushed");
+        using var app = await AppHarness.OpenAsync(repo);
+        app.Tab.History.EnsureLoaded();
+        await app.Tab.History.WhenIdleAsync();
+
+        var rows = app.Tab.History.Rows;
+        Assert.True(rows.Single(r => r.Oid.ToHex() == repo.Head()).IsLocalOnly);
+        Assert.Single(rows, r => r.IsLocalOnly);
+
+        repo.Raw("push", "-q", "origin", "HEAD");
+        await app.Tab.Session!.RefreshAsync(Core.Repository.SnapshotParts.All);
+        await AppHarness.Until(() => app.Tab.History.Rows.All(r => !r.IsLocalOnly), "the pushed commit to lose its marker");
+    }
 }

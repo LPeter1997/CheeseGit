@@ -139,12 +139,155 @@ public sealed partial class GitRepository
         // From here on not cancellable: the changes are in the stash until this finishes.
         var none = CancellationToken.None;
         if ((await this.TryWriteAsync(["stash", "pop", "--quiet", "--index"], ct: none)).Success) return BringOutcome.Merged;
-        if ((await this.ConflictedFilesAsync(none)).Count > 0) return BringOutcome.Conflicts;
+        if ((await this.ConflictedFilesAsync(none)).Count > 0) return await this.PauseSwitchAsync(stash, from);
         if (await this.HasLocalChangesAsync(none)) return BringOutcome.Kept;
         // --index changes nothing when the staged changes do not apply to the new branch; without it the
         // whole change is merged into the working tree.
         if ((await this.TryWriteAsync(["stash", "pop", "--quiet"], ct: none)).Success) return BringOutcome.MergedUnstaged;
-        return (await this.ConflictedFilesAsync(none)).Count > 0 ? BringOutcome.Conflicts : BringOutcome.Kept;
+        return (await this.ConflictedFilesAsync(none)).Count > 0 ? await this.PauseSwitchAsync(stash, from) : BringOutcome.Kept;
+    }
+
+    /// <summary>
+    /// The git-dir file that marks a stash paused on conflicts (brought along a switch, or applied or
+    /// popped from the Stash tab): "&lt;kind&gt;\n&lt;stash oid&gt;\n&lt;HEAD oid&gt;\n&lt;detail&gt;\n", the detail being the
+    /// branch a switch left, or "clean"/"dirty" for the tracked files before an apply. git keeps no state
+    /// for a stash that stops on conflicts, so without it the conflicts were only an alert: a user missed
+    /// it and found markers in their files with no way to resolve them or go back.
+    /// </summary>
+    public const string StashStateFile = "CHEESEGIT_STASH";
+
+    private const string Clean = "clean";
+
+    private async Task<BringOutcome> PauseSwitchAsync(string stash, string from)
+    {
+        await this.PauseStashAsync("switch", stash, from);
+        return BringOutcome.Conflicts;
+    }
+
+    private async Task PauseStashAsync(string kind, string stash, string detail)
+    {
+        var none = CancellationToken.None;
+        var head = await this.ResolveAsync("HEAD", none);
+        await File.WriteAllTextAsync(await this.GitPathAsync(StashStateFile, none), $"{kind}\n{stash}\n{head?.ToHex()}\n{detail}\n", none);
+    }
+
+    /// <summary>A stash paused on conflicts: what put it there, its entry and the state file's detail.</summary>
+    private sealed record PausedStash(string Kind, Oid Stash, string Message, string Detail, string StatePath)
+    {
+        public OperationKind Operation => this.Kind == "switch" ? OperationKind.Switch : OperationKind.StashApply;
+
+        public bool CanAbort => this.Kind == "switch" || this.Detail == Clean;
+    }
+
+    /// <summary>
+    /// The stash paused on conflicts, judged from the repository: the state file, with its stash entry
+    /// still there and HEAD where it was. A commit or a switch made since (in a terminal too) ends it, and
+    /// so does dropping the entry. An apply also ends once no conflicts are left (unless
+    /// <paramref name="finishing"/>): its entry stays either way, so resolving in a terminal finishes it.
+    /// A switch waits for Complete, which drops the copy of the changes it kept.
+    /// </summary>
+    private async Task<PausedStash?> PausedStashAsync(CancellationToken ct, bool finishing = false)
+    {
+        var path = await this.GitPathAsync(StashStateFile, ct);
+        if (!File.Exists(path)) return null;
+        string[] lines;
+        try
+        {
+            lines = (await File.ReadAllTextAsync(path, ct)).Split('\n');
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        if (lines.Length < 4 || lines[0] is not ("switch" or "apply" or "pop")) return null;
+        if (!Oid.TryParseHex(lines[1].Trim(), out var stash) || !Oid.TryParseHex(lines[2].Trim(), out var head)) return null;
+        var detail = lines[3].TrimEnd('\r');
+        if (detail.Length == 0 || await this.ResolveAsync("HEAD", ct) != head) return null;
+        if ((await this.ListStashesAsync(ct)).FirstOrDefault(e => e.Oid == stash) is not { } entry) return null;
+        if (lines[0] != "switch" && !finishing && (await this.ConflictedFilesAsync(ct)).Count == 0) return null;
+        return new PausedStash(lines[0], stash, entry.Message, detail, path);
+    }
+
+    /// <summary>The paused switch or stash apply, for <see cref="OperationStateAsync"/>; null when none is.</summary>
+    private async Task<OperationState?> PausedStashStateAsync(CancellationToken ct)
+    {
+        if (await this.PausedStashAsync(ct) is not { } paused) return null;
+        var incoming = paused.Operation == OperationKind.Switch ? paused.Detail : paused.Message;
+        return new OperationState(paused.Operation, incoming, (await this.ConflictedFilesAsync(ct)).Count) { CanAbort = paused.CanAbort };
+    }
+
+    private async Task<PausedStash> RequirePausedAsync(OperationKind kind, CancellationToken ct) =>
+        await this.PausedStashAsync(ct, finishing: true) is { } paused && paused.Operation == kind
+            ? paused
+            : throw new GitOperationException(GitErrorCode.NotInProgress, kind == OperationKind.Switch ? "No switch is in progress." : "No stash apply is in progress.");
+
+    /// <summary>
+    /// Finishes a switch or stash apply paused on conflicts once none are left: the changes stay as
+    /// resolved. The copy a switch kept in the stash is dropped, and so is a popped entry (git keeps it
+    /// on conflicts); an applied one stays, as applying means.
+    /// </summary>
+    public async Task CompletePausedStashAsync(OperationKind kind, CancellationToken ct = default)
+    {
+        var paused = await this.RequirePausedAsync(kind, ct);
+        if ((await this.ConflictedFilesAsync(ct)).Count > 0) throw new GitOperationException(GitErrorCode.UnresolvedConflicts, "Resolve every conflicted file first.");
+        if (paused.Kind != "apply" && (await this.ListStashesAsync(ct)).FirstOrDefault(e => e.Oid == paused.Stash) is { } entry)
+        {
+            await this.WriteAsync("Drop stash", ["stash", "drop", "--quiet", $"stash@{{{entry.Index}}}"], ct: ct);
+        }
+        File.Delete(paused.StatePath);
+    }
+
+    /// <summary>
+    /// Undoes a switch or stash apply paused on conflicts. The working tree goes back to HEAD (untracked
+    /// files the stash brought are removed, or they would block applying it again); the entry is still
+    /// there, as git keeps it on conflicts. A switch then checks the branch it left out again and pops
+    /// the entry there: it was made on that commit, so it applies as it was, staged changes included.
+    /// An apply can only be undone when the tracked files had no changes before it: resetting would
+    /// throw those away too.
+    /// </summary>
+    public async Task AbortPausedStashAsync(OperationKind kind, CancellationToken ct = default)
+    {
+        var paused = await this.RequirePausedAsync(kind, ct);
+        if (!paused.CanAbort) throw new GitOperationException(GitErrorCode.Unsupported, "The stash was applied over other changes, so it cannot be undone: resolve the conflicts instead.");
+        var stash = paused.Stash.ToHex();
+        var untracked = new List<GitPath>();
+        if ((await this.TryReadAsync(["rev-parse", "--verify", "--quiet", "--end-of-options", stash + "^3^{tree}"], ct: ct)).Success)
+        {
+            var tree = await this.ReadAsync("List stashed untracked files", ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "--end-of-options", stash + "^3"], ct: ct);
+            var records = new Records(tree.Stdout, 0);
+            while (records.Next(out var record)) untracked.Add(GitPath.FromBytes(record));
+        }
+
+        // From here on not cancellable: the tree is half way back.
+        var none = CancellationToken.None;
+        await this.WriteAsync(kind == OperationKind.Switch ? "Abort switch" : "Abort stash apply", ["reset", "--hard", "-q", "HEAD"], ct: none);
+        if (untracked.Count > 0)
+        {
+            // Only files HEAD does not track are the stash's; reset restored the others. ls-files takes no
+            // pathspecs on stdin, so the whole index is listed once and only these paths looked up.
+            var tracked = await this.ReadAsync("List tracked files", ["ls-files", "-z"], ct: none);
+            var remove = untracked.ToHashSet();
+            var records = new Records(tracked.Stdout, 0);
+            while (records.Next(out var record) && remove.Count > 0) remove.Remove(GitPath.FromBytes(record));
+            foreach (var path in remove)
+            {
+                var full = path.ToFullPath(this.Root);
+                if (File.Exists(full)) File.Delete(full);
+            }
+        }
+        File.Delete(paused.StatePath);
+        if (kind != OperationKind.Switch) return;
+        await this.SwitchBranchAsync(paused.Detail, none);
+        var entry = (await this.ListStashesAsync(none)).First(e => e.Oid == paused.Stash);
+        (await this.TryWriteAsync(["stash", "pop", "--quiet", "--index", $"stash@{{{entry.Index}}}"], ct: none))
+            .EnsureSuccess($"Put the changes back on {paused.Detail} (they are kept in the stash)");
+    }
+
+    /// <summary>Staged or unstaged changes to tracked files (untracked ones survive an undo).</summary>
+    private async Task<bool> HasTrackedChangesAsync(CancellationToken ct)
+    {
+        var status = await this.ReadAsync("Read status", ["status", "--porcelain=v2", "-z", "--untracked-files=no", "--ignored=no"], ct: ct);
+        return HasEntries(status.Stdout);
     }
 
     /// <summary>Tracked or untracked changes in the working tree or index (ignored files do not count).</summary>

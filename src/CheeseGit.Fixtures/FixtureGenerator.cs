@@ -48,6 +48,13 @@ public enum FixtureKind
     /// generated file rewritten every fifth line (a huge, many-hunk diff).
     /// </summary>
     LargeWorktree,
+
+    /// <summary>
+    /// A small project with a bit of everything, for trying the app by hand: staged, partially staged and
+    /// unstaged changes, branches that merge cleanly or conflict, a diverged remote, tags and stashes
+    /// (<see cref="FixtureGenerator.PlaygroundGuide"/>).
+    /// </summary>
+    Playground,
 }
 
 public sealed record FixtureOptions
@@ -75,6 +82,9 @@ public static class FixtureGenerator
 
     private const string Main = "refs/heads/main";
 
+    /// <summary>What the <see cref="FixtureKind.Playground"/> repository holds and which flows each part exercises.</summary>
+    public const string PlaygroundGuide = Playground.Guide;
+
     public static async Task<Fixture> CreateAsync(FixtureKind kind, string directory, FixtureOptions? options = null, CancellationToken ct = default)
     {
         options ??= new FixtureOptions();
@@ -99,6 +109,7 @@ public static class FixtureGenerator
             FixtureKind.ManyRefs => await ManyRefsAsync(git, repo, options.ManyRefsBranches, ct),
             FixtureKind.LargeHistory => await LargeHistoryAsync(git, repo, options.LargeHistoryCommits, ct),
             FixtureKind.LargeWorktree => await LargeWorktreeAsync(git, repo, options.LargeWorktreeFiles, ct),
+            FixtureKind.Playground => await Playground.CreateAsync(git, directory, ct),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
         return new Fixture(kind, path);
@@ -503,11 +514,11 @@ public static class FixtureGenerator
             env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = "1700000000 +0000";
         }
 
-        public Task<GitResult> TryRunAsync(string cwd, IReadOnlyList<string> args, CancellationToken ct, byte[]? stdin = null) =>
-            this.runner.RunAsync(cwd, args, GitAccess.Write, stdin, ct);
+        public Task<GitResult> TryRunAsync(string cwd, IReadOnlyList<string> args, CancellationToken ct, byte[]? stdin = null, bool literalPathspecs = true) =>
+            this.runner.RunAsync(cwd, args, GitAccess.Write, stdin, ct, literalPathspecs);
 
-        public async Task RunAsync(string cwd, IReadOnlyList<string> args, CancellationToken ct, byte[]? stdin = null) =>
-            (await this.TryRunAsync(cwd, args, ct, stdin)).EnsureSuccess("Fixture setup: git " + args[0]);
+        public async Task RunAsync(string cwd, IReadOnlyList<string> args, CancellationToken ct, byte[]? stdin = null, bool literalPathspecs = true) =>
+            (await this.TryRunAsync(cwd, args, ct, stdin, literalPathspecs)).EnsureSuccess("Fixture setup: git " + args[0]);
 
         public Task StageAsync(string repo, IEnumerable<byte[]> paths, CancellationToken ct) =>
             this.RunAsync(repo, ["add", "--pathspec-from-file=-", "--pathspec-file-nul"], ct, GitPath.ToNulSeparated(paths.Select(p => GitPath.FromBytes(p))));

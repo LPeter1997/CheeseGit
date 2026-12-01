@@ -176,4 +176,24 @@ public class AnonymizerTests
         a.AddRef("refs/remotes/origin/main");
         Assert.Equal("origin/main and main", a.Scrub("origin/main and main"));
     }
+
+    /// <summary>A repository with 15k refs had segments like these, and its report read "git hlxo" and "HEAD^{qskblu}".</summary>
+    [Fact]
+    public void Ref_and_path_segments_that_are_git_words_leave_command_lines_readable()
+    {
+        var a = Fixed();
+        a.AddRef("refs/remotes/origin/pull/123");
+        a.AddRef("refs/heads/branch/commit");
+        a.AddRef("refs/remotes/origin/dependabot/nuget/acme");
+        a.AddPath("local/objects");
+        foreach (var line in (string[])["git pull --no-edit origin", "status --branch", "HEAD^{commit}", "completed with 3 local objects", "Dependabot found 2 vulnerabilities"])
+        {
+            Assert.Equal(line, a.Scrub(line));
+        }
+        // The names themselves are still scrambled, and their private parts on their own.
+        Assert.Equal(a.Ref("origin/pull/123"), a.Scrub("origin/pull/123"));
+        Assert.Equal(a.Ref("branch/commit"), a.Scrub("branch/commit"));
+        Assert.NotEqual("acme", a.Scrub("acme"));
+        Assert.Equal(a.Path("local/objects"), a.Scrub("local/objects"));
+    }
 }

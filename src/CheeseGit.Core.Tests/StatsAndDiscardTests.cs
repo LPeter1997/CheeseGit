@@ -172,6 +172,25 @@ public class StatsAndDiscardTests
     }
 
     [Fact]
+    public async Task Commit_and_stash_file_stats_follow_renames_as_the_file_lists_do()
+    {
+        // The file lists detect renames (-M) and look up each row's totals by path: stats without -M
+        // gave the renamed file the totals of an added one (every line), in history and the Stash tab.
+        const string Content = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n";
+        using var repo = RepositoryTests.RepoWithCommit();
+        repo.CommitFile("old.txt", Content, "add");
+        repo.Raw("mv", "old.txt", "new.txt");
+        repo.Write("new.txt", Content.Replace("four", "FOUR"));
+        repo.CommitAll("rename");
+        repo.Raw("mv", "new.txt", "stashed.txt");
+        repo.Raw("stash", "push", "-q");
+        using var git = await repo.OpenAsync();
+
+        Assert.Equal(new FileStats("new.txt", 1, 1), Assert.Single(await git.CommitFileStatsAsync(Oid.ParseHex(repo.Head()))));
+        Assert.Equal(new FileStats("stashed.txt", 0, 0), Assert.Single(await git.StashFileStatsAsync(0)));
+    }
+
+    [Fact]
     public async Task List_commit_files_reports_kinds_and_renames()
     {
         using var repo = RepositoryTests.RepoWithCommit();

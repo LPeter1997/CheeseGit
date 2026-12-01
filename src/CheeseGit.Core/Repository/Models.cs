@@ -126,6 +126,10 @@ public enum OperationKind
     Revert,
     CherryPick,
     Rebase,
+    /// <summary>A switch whose brought changes conflicted with the new branch (CheeseGit's own state, <see cref="GitRepository.StashStateFile"/>).</summary>
+    Switch,
+    /// <summary>A stash applied or popped with conflicts (CheeseGit's own state, <see cref="GitRepository.StashStateFile"/>).</summary>
+    StashApply,
 }
 
 /// <summary>
@@ -135,6 +139,9 @@ public enum OperationKind
 public sealed record OperationState(OperationKind Kind, string Incoming, int ConflictCount)
 {
     public static readonly OperationState None = new(OperationKind.None, "", 0);
+
+    /// <summary>False for a stash applied over changes to tracked files: undoing it would throw those away.</summary>
+    public bool CanAbort { get; init; } = true;
 }
 
 public enum ConflictResolution
@@ -187,7 +194,11 @@ public sealed record FileConflictInfo(GitPath Path, int ConflictCount)
 /// <param name="Branches">Full or short local branch names; empty means every local branch.</param>
 /// <param name="Remote">The remote to compare against for local-only markers and whose default branch is added.</param>
 /// <param name="MaxCommits">Cap on the number of commits loaded.</param>
-public sealed record HistoryRequest(IReadOnlyList<string>? Branches = null, string? Remote = null, int? MaxCommits = null);
+/// <param name="LocalOnly">
+/// Whether to find the commits that are not on <paramref name="Remote"/>. The app leaves it out and asks
+/// <see cref="GitRepository.LocalOnlyCommitsAsync(HistoryGraph, string, CancellationToken)"/> after showing the graph.
+/// </param>
+public sealed record HistoryRequest(IReadOnlyList<string>? Branches = null, string? Remote = null, int? MaxCommits = null, bool LocalOnly = true);
 
 /// <summary>
 /// The history view's data: topology in display order plus decorations.

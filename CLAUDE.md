@@ -45,6 +45,7 @@ CHEESEGIT_UPDATE_GRAPH_CORPUS=1 dotnet test CheeseGit.App.Tests --filter GraphCo
 dotnet publish CheeseGit.Cli -c Release -r linux-x64 -o <out>   # Native AOT harness
 <out>/cheesegit-core status|log|graph|watch|bench <repo>
 <out>/cheesegit-core fixture <kind> <dir> [-n commits]          # e.g. HostilePaths, PausedMerge, LargeHistory
+./playground.sh [dir] [--open]                                  # a toy repo with a bit of everything to try the app on (docs/testing.md)
 dotnet publish CheeseGit.App -c Release -r linux-x64 -o <out>   # Native AOT app
 CHEESEGIT_SNAPSHOT=<file.png> <out>/CheeseGit <repo>
 ./package.sh <version>                                          # Linux: AppImage (needs squashfs-tools), tarball, deb, rpm; macOS: pkg, zip, dmg
@@ -54,11 +55,11 @@ CHEESEGIT_SNAPSHOT=<file.png> <out>/CheeseGit <repo>
 
 App environment variables: `CHEESEGIT_SNAPSHOT=<png>` makes the app render itself to a PNG once the repository is
 loaded, then exit (settings stay in memory, so your tabs are untouched). With it: `CHEESEGIT_SNAPSHOT_FILE=<path>` selects a
-changed file to show its diff, `CHEESEGIT_SNAPSHOT_THEME=Light|Dark|High contrast`, `CHEESEGIT_SNAPSHOT_SPLIT=1`,
-`CHEESEGIT_SNAPSHOT_LOG=1` opens the command log, `CHEESEGIT_SNAPSHOT_ANONYMIZE=1` renders it anonymized as a problem report would, `CHEESEGIT_SNAPSHOT_DIALOG=report|settings|about|create|clone|confirm|branches|delete-branch|remotes|add-remote|switch-changes|askpass|askpass-host|remote-progress|blocking|error-copied|conflicts|cherry-pick|update|update-notice|whats-new`,
+changed file to show its diff, `CHEESEGIT_SNAPSHOT_THEME=Light|Dark|High contrast`, `CHEESEGIT_SNAPSHOT_SCALE=<percent>` (UI zoom), `CHEESEGIT_SNAPSHOT_SPLIT=1`,
+`CHEESEGIT_SNAPSHOT_LOG=1` opens the command log, `CHEESEGIT_SNAPSHOT_ANONYMIZE=1` renders it anonymized as a problem report would, `CHEESEGIT_SNAPSHOT_DIALOG=report|settings|about|create|clone|confirm|branches|delete-branch|remotes|add-remote|switch-changes|askpass|askpass-host|remote-progress|blocking|error-copied|conflicts|conflict-tools|cherry-pick|update|update-notice|whats-new`,
 `CHEESEGIT_SNAPSHOT_STASH=<n>` opens the Stash tab and selects entry n (likewise with `CHEESEGIT_SNAPSHOT_FILE`),
 `CHEESEGIT_SNAPSHOT_HISTORY=<row>` opens the history and selects that row (`-1`: none; `CHEESEGIT_SNAPSHOT_FILE` then picks
-a file in the commit), `CHEESEGIT_SNAPSHOT_SEARCH=<text>` searches it (with `branches`, it is typed into the branch search). Popups are overlaid in snapshot mode, so flyouts show.
+a file in the commit), `CHEESEGIT_SNAPSHOT_SEARCH=<text>` searches it (with `branches`, it is typed into the branch search; with `clone`, it is the URL). Popups are overlaid in snapshot mode, so flyouts show.
 `CHEESEGIT_SNAPSHOT_DIALOG=update-on-exit` with `CHEESEGIT_UPDATE_SOURCE=<folder or URL of vpk output>` runs the real updater
 (check, download, apply after exit) without a window; in snapshot mode an explicit `CHEESEGIT_CONFIG_DIR` keeps settings there
 (so What's new carries to the next run). `CHEESEGIT_UPDATE_SOURCE` also works in normal runs, to try an update before publishing.

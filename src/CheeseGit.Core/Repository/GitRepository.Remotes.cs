@@ -264,11 +264,19 @@ public sealed partial class GitRepository
 
     private async Task<StashApplyResult> StashApplyCoreAsync(string verb, int index, CancellationToken ct)
     {
+        var stash = await this.StashOidAsync(index, ct);
+        // Whether the conflicts this may leave can be undone by a reset (StashStateFile).
+        var clean = !await this.HasTrackedChangesAsync(ct);
         var result = await this.TryWriteAsync(["stash", verb, "--quiet", StashRef(index)], ct: ct);
         if (result.Success) return StashApplyResult.Applied;
         // Exit 1 with unmerged entries: applied with conflicts (and, for pop, not dropped). Anything
         // else (local changes in the way, a bad index) changed nothing and is an error.
-        if ((await this.ConflictedFilesAsync(ct)).Count > 0) return StashApplyResult.Conflicts;
+        if ((await this.ConflictedFilesAsync(ct)).Count > 0)
+        {
+            // Paused, like a merge: the banner and the conflict dialog finish or undo it.
+            await this.PauseStashAsync(verb, stash.ToHex(), clean ? Clean : "dirty");
+            return StashApplyResult.Conflicts;
+        }
         result.EnsureSuccess(verb == "pop" ? "Pop stash" : "Apply stash");
         return StashApplyResult.Applied;
     }
@@ -324,7 +332,7 @@ public sealed partial class GitRepository
 
     private async Task<IReadOnlyList<FileStats>> StashFileStatsAsync(string stash, CancellationToken ct)
     {
-        var result = await this.ReadAsync("Read stash stats", ["diff-tree", "-r", "--numstat", "-z", .. StashRange(stash)], ct: ct);
+        var result = await this.ReadAsync("Read stash stats", ["diff-tree", "-r", "--numstat", "-z", "-M", .. StashRange(stash)], ct: ct);
         var stats = ParseNumstat(result.Stdout);
         if (await this.HasStashUntrackedAsync(stash, ct))
         {

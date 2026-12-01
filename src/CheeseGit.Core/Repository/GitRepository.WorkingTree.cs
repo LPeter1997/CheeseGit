@@ -70,7 +70,7 @@ public sealed partial class GitRepository
 
     public async Task<IReadOnlyList<FileStats>> CommitFileStatsAsync(Oid commit, CancellationToken ct = default)
     {
-        var result = await this.ReadAsync("Read commit stats", [.. DiffTreeArgs(commit), "--numstat", "-z"], ct: ct);
+        var result = await this.ReadAsync("Read commit stats", [.. DiffTreeArgs(commit), "--numstat", "-z", "-M"], ct: ct);
         return ParseNumstat(result.Stdout);
     }
 

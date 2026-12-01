@@ -32,6 +32,9 @@ public sealed class AppSettings
 
     public DiffViewMode DiffViewMode { get; set; } = DiffViewMode.Unified;
 
+    /// <summary>Zoom of the whole UI in percent, on top of the system's scaling (a <c>MainViewModel.UiScaleChoices</c> entry).</summary>
+    public int UiScale { get; set; } = 100;
+
     /// <summary>Unset until the window has been closed once: it then opens at its default size, centred.</summary>
     public WindowPlacement? Window { get; set; }
 

@@ -179,6 +179,63 @@ public class SwitchKeepingChangesTests
         Assert.Contains("UU lines.txt", Porcelain(repo));
         var kept = Assert.Single(await git.ListStashesAsync());
         Assert.EndsWith(GitRepository.BroughtChangesMessage + main, kept.Message);
+        // The switch is paused, as a merge would be: the banner and the conflict dialog take it from here.
+        Assert.Equal(new OperationState(OperationKind.Switch, main, 1), await git.OperationStateAsync());
+    }
+
+    [Fact]
+    public async Task Aborting_a_paused_switch_goes_back_with_the_changes_as_they_were()
+    {
+        var (repo, main) = RefusedRepo(line10: "line 10 on main");
+        using var _r = repo;
+        using var git = await repo.OpenAsync();
+        var before = Porcelain(repo);
+        var lines = File.ReadAllText(Path.Combine(repo.Path, "lines.txt")).Replace("\r", "");
+        await git.SwitchKeepingChangesAsync(false, ct => git.SwitchBranchAsync("other", ct));
+        // An edit made while resolving is dropped too.
+        repo.Write("lines.txt", "half resolved\n");
+
+        await git.AbortOperationAsync(OperationKind.Switch);
+
+        Assert.Equal(main, repo.CurrentBranch());
+        Assert.Equal(before, Porcelain(repo));
+        // core.autocrlf (crlf profile) checks the popped file out with CRLF, as any stash round trip does.
+        Assert.Equal(lines, File.ReadAllText(Path.Combine(repo.Path, "lines.txt")).Replace("\r", ""));
+        Assert.Empty(await git.ListStashesAsync());
+        Assert.Equal(OperationState.None, await git.OperationStateAsync());
+    }
+
+    [Fact]
+    public async Task Completing_a_paused_switch_keeps_the_resolution_and_drops_the_copy()
+    {
+        var (repo, _) = RefusedRepo(line10: "line 10 on main");
+        using var _r = repo;
+        using var git = await repo.OpenAsync();
+        await git.SwitchKeepingChangesAsync(false, ct => git.SwitchBranchAsync("other", ct));
+        await Assert.ThrowsAsync<GitOperationException>(() => git.ContinueOperationAsync(OperationKind.Switch, ""));
+
+        await git.ResolveConflictAsync(GitPath.FromString("lines.txt"), ConflictResolution.AcceptIncoming);
+        await git.ContinueOperationAsync(OperationKind.Switch, "");
+
+        Assert.Equal("other", repo.CurrentBranch());
+        Assert.Contains("line 10 on main\n", File.ReadAllText(Path.Combine(repo.Path, "lines.txt")).Replace("\r", ""));
+        Assert.Contains("?? new.txt", Porcelain(repo));
+        Assert.Empty(await git.ListStashesAsync());
+        Assert.Equal(OperationState.None, await git.OperationStateAsync());
+    }
+
+    [Fact]
+    public async Task A_paused_switch_ends_when_its_stash_entry_is_dropped_elsewhere()
+    {
+        var (repo, _) = RefusedRepo(line10: "line 10 on main");
+        using var _r = repo;
+        using var git = await repo.OpenAsync();
+        await git.SwitchKeepingChangesAsync(false, ct => git.SwitchBranchAsync("other", ct));
+
+        repo.Raw("stash", "drop", "-q");
+
+        Assert.Equal(OperationState.None, await git.OperationStateAsync());
+        await Assert.ThrowsAsync<GitOperationException>(() => git.AbortOperationAsync(OperationKind.Switch));
     }
 
     [Fact]

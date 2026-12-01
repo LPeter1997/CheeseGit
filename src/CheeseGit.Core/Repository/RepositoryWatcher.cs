@@ -103,7 +103,7 @@ internal sealed class RepositoryWatcher : IDisposable
         "index" => SnapshotParts.Status | SnapshotParts.Operation,
         "packed-refs" => SnapshotParts.Refs | SnapshotParts.Head | SnapshotParts.Status,
         "config" => SnapshotParts.Remotes | SnapshotParts.Refs | SnapshotParts.Status,
-        "MERGE_HEAD" or "REVERT_HEAD" or "CHERRY_PICK_HEAD" or "rebase-merge" or "rebase-apply"
+        "MERGE_HEAD" or "REVERT_HEAD" or "CHERRY_PICK_HEAD" or "rebase-merge" or "rebase-apply" or GitRepository.StashStateFile
             => SnapshotParts.Operation | SnapshotParts.Status,
         // Lock files, ORIG_HEAD, FETCH_HEAD, logs, objects: nothing visible.
         _ => SnapshotParts.None,
@@ -114,13 +114,15 @@ internal sealed class RepositoryWatcher : IDisposable
         var name = (e.Name ?? "").Replace('\\', '/');
         if (name.EndsWith(".lock", StringComparison.Ordinal)) return;
         var parts = SnapshotParts.Refs | SnapshotParts.Head | SnapshotParts.Status;
-        if (name == "stash") parts |= SnapshotParts.Stashes;
+        // A paused switch or stash apply ends when its stash entry goes or HEAD moves (GitRepository.PausedStashAsync).
+        if (name == "stash") parts |= SnapshotParts.Stashes | SnapshotParts.Operation;
+        else if (name.StartsWith("heads/", StringComparison.Ordinal)) parts |= SnapshotParts.Operation;
         this.Queue(parts, null);
     }
 
     private void OnStashLogEvent(object? sender, FileSystemEventArgs e)
     {
-        if (e.Name == "stash") this.Queue(SnapshotParts.Stashes | SnapshotParts.Status, null);
+        if (e.Name == "stash") this.Queue(SnapshotParts.Stashes | SnapshotParts.Status | SnapshotParts.Operation, null);
     }
 
     private void OnWorktreeEvent(object? sender, FileSystemEventArgs e)

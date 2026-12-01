@@ -17,17 +17,21 @@ public sealed class SmartPath : Control
 
     public static readonly StyledProperty<IBrush?> ForegroundProperty = TextElement.ForegroundProperty.AddOwner<SmartPath>();
 
+    /// <summary>When set, the folder part is drawn in this brush so the file name stands out (conflict dialog).</summary>
+    public static readonly StyledProperty<IBrush?> DirectoryForegroundProperty = AvaloniaProperty.Register<SmartPath, IBrush?>(nameof(DirectoryForeground));
+
     public static readonly StyledProperty<double> FontSizeProperty = TextElement.FontSizeProperty.AddOwner<SmartPath>();
 
     public static readonly StyledProperty<FontWeight> FontWeightProperty = TextElement.FontWeightProperty.AddOwner<SmartPath>();
 
     private FormattedText? shown;
+    private string shownText = "";
     private double shownFor = -1;
 
     static SmartPath()
     {
         AffectsMeasure<SmartPath>(TextProperty, FontSizeProperty, FontWeightProperty);
-        AffectsRender<SmartPath>(ForegroundProperty);
+        AffectsRender<SmartPath>(ForegroundProperty, DirectoryForegroundProperty);
     }
 
     public string? Text
@@ -40,6 +44,12 @@ public sealed class SmartPath : Control
     {
         get => this.GetValue(ForegroundProperty);
         set => this.SetValue(ForegroundProperty, value);
+    }
+
+    public IBrush? DirectoryForeground
+    {
+        get => this.GetValue(DirectoryForegroundProperty);
+        set => this.SetValue(DirectoryForegroundProperty, value);
     }
 
     public double FontSize
@@ -57,7 +67,7 @@ public sealed class SmartPath : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == TextProperty || change.Property == FontSizeProperty || change.Property == FontWeightProperty || change.Property == ForegroundProperty)
+        if (change.Property == TextProperty || change.Property == FontSizeProperty || change.Property == FontWeightProperty || change.Property == ForegroundProperty || change.Property == DirectoryForegroundProperty)
         {
             this.shownFor = -1;
         }
@@ -78,13 +88,18 @@ public sealed class SmartPath : Control
         var width = this.Bounds.Width;
         if (this.shown is null || Math.Abs(this.shownFor - width) > 0.5)
         {
-            this.shown = this.Format(Shorten(this.Text ?? "", width, s => this.Format(s).WidthIncludingTrailingWhitespace));
+            this.shownText = Shorten(this.Text ?? "", width, s => this.Format(s).WidthIncludingTrailingWhitespace);
+            this.shown = this.Format(this.shownText);
             this.shownFor = width;
         }
         else
         {
             // The brush may have been animated (theme switch).
             this.shown.SetForegroundBrush(this.Foreground ?? Brushes.Gray);
+        }
+        if (this.DirectoryForeground is { } folder && this.shownText.LastIndexOf('/') is var slash and >= 0)
+        {
+            this.shown.SetForegroundBrush(folder, 0, slash + 1);
         }
         context.DrawText(this.shown, new Point(0, (this.Bounds.Height - this.shown.Height) / 2));
     }

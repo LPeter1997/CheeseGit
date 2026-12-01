@@ -89,6 +89,7 @@ public sealed partial class GitRepository
             branch = branch.StartsWith("refs/heads/", StringComparison.Ordinal) ? branch["refs/heads/".Length..] : "";
             return new OperationState(OperationKind.Rebase, branch, (await this.ConflictedFilesAsync(ct)).Count);
         }
+        if (await this.PausedStashStateAsync(ct) is { } stash) return stash;
         return OperationState.None;
     }
 
@@ -401,12 +402,13 @@ public sealed partial class GitRepository
         return result.Success ? null : await this.SettleCherryPickAsync(result, ct);
     }
 
-    /// <summary>Aborts the paused merge, revert or cherry-pick.</summary>
+    /// <summary>Aborts the paused merge, revert, cherry-pick, switch or stash apply.</summary>
     public Task AbortOperationAsync(OperationKind kind, CancellationToken ct = default) => kind switch
     {
         OperationKind.Merge => this.MergeAbortAsync(ct),
         OperationKind.Revert => this.RevertAbortAsync(ct),
         OperationKind.CherryPick => this.CherryPickAbortAsync(ct),
+        OperationKind.Switch or OperationKind.StashApply => this.AbortPausedStashAsync(kind, ct),
         _ => throw new GitOperationException(GitErrorCode.Unsupported, $"Cannot abort a {kind} here."),
     };
 
@@ -421,6 +423,7 @@ public sealed partial class GitRepository
             case OperationKind.Merge: await this.MergeContinueAsync(message, ct); return true;
             case OperationKind.Revert: await this.RevertContinueAsync(message, ct); return true;
             case OperationKind.CherryPick: return await this.CherryPickContinueAsync(message, ct) is null;
+            case OperationKind.Switch or OperationKind.StashApply: await this.CompletePausedStashAsync(kind, ct); return true;
             default: throw new GitOperationException(GitErrorCode.Unsupported, $"Cannot continue a {kind} here.");
         }
     }

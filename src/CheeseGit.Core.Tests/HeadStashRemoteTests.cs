@@ -370,8 +370,72 @@ public class HeadStashRemoteTests
         repo.CommitFile("hello.txt", "committed meanwhile\n", "meanwhile");
 
         Assert.Equal(StashApplyResult.Conflicts, await git.StashPopAsync(0));
-        Assert.Single(await git.ListStashesAsync());
+        var entry = Assert.Single(await git.ListStashesAsync());
         Assert.Contains("hello.txt", repo.Raw("diff", "--name-only", "--diff-filter=U"));
+        // Paused, like a merge: the banner and the conflict dialog take it from here.
+        Assert.Equal(new OperationState(OperationKind.StashApply, entry.Message, 1), await git.OperationStateAsync());
+    }
+
+    [Fact]
+    public async Task Completing_a_conflicted_pop_drops_the_entry_and_an_apply_keeps_it()
+    {
+        foreach (var pop in (bool[])[true, false])
+        {
+            using var repo = RepositoryTests.RepoWithCommit();
+            using var git = await repo.OpenAsync();
+            await StashChange(git, repo, "stashed\n", "s");
+            repo.CommitFile("hello.txt", "committed meanwhile\n", "meanwhile");
+            Assert.Equal(StashApplyResult.Conflicts, pop ? await git.StashPopAsync(0) : await git.StashApplyAsync(0));
+
+            await git.ResolveConflictAsync("hello.txt", ConflictResolution.AcceptIncoming);
+            await git.ContinueOperationAsync(OperationKind.StashApply, "");
+
+            Assert.Equal("stashed\n", File.ReadAllText(Path.Combine(repo.Path, "hello.txt")).Replace("\r", ""));
+            Assert.Equal(pop ? 0 : 1, (await git.ListStashesAsync()).Count);
+            Assert.Equal(OperationState.None, await git.OperationStateAsync());
+        }
+    }
+
+    [Fact]
+    public async Task Aborting_a_conflicted_apply_on_a_clean_tree_puts_the_files_back()
+    {
+        using var repo = RepositoryTests.RepoWithCommit();
+        using var git = await repo.OpenAsync();
+        repo.Write("hello.txt", "stashed\n");
+        repo.Write("new.txt", "untracked\n");
+        repo.Raw("stash", "push", "-q", "-u");
+        repo.CommitFile("hello.txt", "committed meanwhile\n", "meanwhile");
+        repo.Write("mine.txt", "untracked, not the stash's\n");
+        Assert.Equal(StashApplyResult.Conflicts, await git.StashPopAsync(0));
+        Assert.True(repo.Exists("new.txt"));
+
+        await git.AbortOperationAsync(OperationKind.StashApply);
+
+        Assert.Equal("?? mine.txt\n", repo.Raw("status", "--porcelain", "--untracked-files=all").Replace("\r", ""));
+        Assert.Single(await git.ListStashesAsync());
+        Assert.Equal(OperationState.None, await git.OperationStateAsync());
+    }
+
+    [Fact]
+    public async Task A_conflicted_apply_over_other_changes_cannot_be_aborted_and_ends_once_resolved()
+    {
+        using var repo = RepositoryTests.RepoWithCommit();
+        using var git = await repo.OpenAsync();
+        await StashChange(git, repo, "stashed\n", "s");
+        repo.CommitFile("hello.txt", "committed meanwhile\n", "meanwhile");
+        repo.CommitFile("other.txt", "one\n", "other");
+        repo.Write("other.txt", "my change\n");
+        Assert.Equal(StashApplyResult.Conflicts, await git.StashApplyAsync(0));
+        Assert.False((await git.OperationStateAsync()).CanAbort);
+
+        // A reset would throw the change to other.txt away too.
+        await Assert.ThrowsAsync<GitOperationException>(() => git.AbortOperationAsync(OperationKind.StashApply));
+        Assert.Equal("my change\n", File.ReadAllText(Path.Combine(repo.Path, "other.txt")).Replace("\r", ""));
+
+        // Resolved outside the dialog (a terminal, the staging list): nothing is paused any more.
+        repo.Write("hello.txt", "resolved\n");
+        repo.Raw("add", "hello.txt");
+        Assert.Equal(OperationState.None, await git.OperationStateAsync());
     }
 
     [Fact]

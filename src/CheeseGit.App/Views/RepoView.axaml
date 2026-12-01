@@ -104,7 +104,7 @@
                           Content="{Binding Tab.History.ToggleAllText}" Command="{Binding Tab.History.ToggleAllCommand}" ToolTip.Tip="Which branches the history graph shows" />
                 </Border>
                 <Panel Grid.Row="2">
-                  <TextBlock Classes="muted small" Text="Loading…" Margin="12,8" IsVisible="{Binding !IsLoaded}" />
+                  <TextBlock Classes="muted small" Text="Loading…" Margin="12,8" IsVisible="{Binding ShowLoading}" />
                   <TextBlock Classes="muted small" Text="{Binding NoMatchesText}" Margin="12,8" IsVisible="{Binding NoMatches}" TextTrimming="CharacterEllipsis" />
                   <ListBox Name="BranchListBox" ItemsSource="{Binding Items}" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasItems}">
                     <ListBox.Styles>

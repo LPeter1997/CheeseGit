@@ -126,6 +126,7 @@ public sealed partial class BranchListViewModel(RepoTabViewModel tab) : Observab
     public partial bool IsOpen { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLoading))]
     public partial bool IsLoaded { get; private set; }
 
     [ObservableProperty]
@@ -135,7 +136,7 @@ public sealed partial class BranchListViewModel(RepoTabViewModel tab) : Observab
 
     /// <summary>Local rows, then a "Remote" header and the remote-only rows, filtered by <see cref="Query"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasItems), nameof(NoMatches), nameof(NoMatchesText))]
+    [NotifyPropertyChangedFor(nameof(HasItems), nameof(NoMatches), nameof(NoMatchesText), nameof(ShowLoading))]
     public partial IReadOnlyList<object> Items { get; private set; } = [];
 
     [ObservableProperty]
@@ -150,6 +151,9 @@ public sealed partial class BranchListViewModel(RepoTabViewModel tab) : Observab
     public partial BranchBase? Base { get; set; }
 
     public bool HasItems => this.Items.Count > 0;
+
+    /// <summary>Only while there is nothing to show: a stale list stays up until the new one arrives, and the label drew over its first row.</summary>
+    public bool ShowLoading => !this.IsLoaded && !this.HasItems;
 
     public bool NoMatches => this.IsLoaded && this.Items.Count == 0 && this.Query.Trim().Length > 0;
 

@@ -161,6 +161,7 @@ public static class Program
         }
         var options = new FixtureOptions { LargeHistoryCommits = o.Count ?? 100_000 };
         var fixture = await FixtureGenerator.CreateAsync(kind, Path.GetFullPath(o.Positional[1]), options);
+        if (kind == FixtureKind.Playground) Console.Error.WriteLine(FixtureGenerator.PlaygroundGuide);
         Console.WriteLine(fixture.Path);
         return 0;
     }

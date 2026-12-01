@@ -256,6 +256,7 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         this.CheckForUpdates = store.Settings.CheckForUpdates;
         this.Theme = themes.Choice;
         this.NativeWayland = store.Settings.NativeWayland;
+        this.UiScale = UiScaleLabel(store.Settings.UiScale);
         this.SplitDiff = store.Settings.DiffViewMode == DiffViewMode.Split;
         this.SwitchChanges = SwitchChoices[(int)store.Settings.SwitchChanges];
         var lfs = Array.IndexOf(LfsDownloadLimits, store.Settings.LfsAutoDownloadMegabytes);
@@ -297,6 +298,29 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
     }
 
     public IReadOnlyList<string> Themes => ThemeManager.Choices;
+
+    public IReadOnlyList<string> UiScaleChoices { get; } = MainViewModel.UiScaleChoices.Select(UiScaleLabel).ToList();
+
+    private static string UiScaleLabel(int percent) => $"{percent}%";
+
+    [ObservableProperty]
+    public partial string UiScale { get; set; }
+
+    private bool syncingUiScale;
+
+    partial void OnUiScaleChanged(string value)
+    {
+        if (this.syncingUiScale || !int.TryParse(value.TrimEnd('%'), out var percent)) return;
+        this.Owner?.SetUiScale(percent);
+    }
+
+    /// <summary>Follows Ctrl+plus / Ctrl+minus pressed while the dialog is open.</summary>
+    internal void SyncUiScale(int percent)
+    {
+        this.syncingUiScale = true;
+        this.UiScale = UiScaleLabel(percent);
+        this.syncingUiScale = false;
+    }
 
     public string ConfigFolder => SettingsStore.DefaultDirectory;
 
@@ -348,8 +372,6 @@ public abstract partial class NewRepositoryDialogViewModel : DialogViewModel
     protected NewRepositoryDialogViewModel(string? parentFolder) => this.ParentFolder = parentFolder ?? "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PathStatus), nameof(PathOk), nameof(PathError))]
-    [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
     public partial string ParentFolder { get; set; }
 
     [ObservableProperty]
@@ -357,8 +379,11 @@ public abstract partial class NewRepositoryDialogViewModel : DialogViewModel
     public partial string? Error { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
     public partial bool Busy { get; set; }
+
+    // The check reads the disk, and git creates the target as soon as it starts: re-checked mid-clone it would
+    // report "already exists" for the folder being cloned into.
+    partial void OnBusyChanged(bool value) => this.PathInputsChanged();
 
     public bool HasError => this.Error is not null;
 
@@ -376,7 +401,7 @@ public abstract partial class NewRepositoryDialogViewModel : DialogViewModel
         {
             var parent = this.ParentFolder.Trim();
             var name = this.FolderName;
-            if (parent.Length == 0 || name.Length == 0) return null;
+            if (parent.Length == 0 || name.Length == 0 || this.Busy) return null;
             if (name.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]) >= 0 || name is "." or "..")
             {
                 return "The name cannot contain path separators.";
@@ -403,7 +428,12 @@ public abstract partial class NewRepositoryDialogViewModel : DialogViewModel
         this.SubmitCommand.NotifyCanExecuteChanged();
     }
 
-    partial void OnParentFolderChanged(string value) => this.Error = null;
+    partial void OnParentFolderChanged(string value)
+    {
+        this.Error = null;
+        // TargetPath included: without it, a folder picked after the URL left "will be cloned to" with no path.
+        this.PathInputsChanged();
+    }
 
     [RelayCommand]
     private async Task Browse()

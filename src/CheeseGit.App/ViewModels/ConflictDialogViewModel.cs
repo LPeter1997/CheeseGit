@@ -75,6 +75,10 @@ public sealed partial class ConflictFileRow(ConflictDialogViewModel owner, GitPa
 
     public ConflictDialogViewModel Owner => owner;
 
+    /// <summary>The tools in this row's menu: picking one opens this file in it and makes it the default.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<MergeToolChoice> ToolChoices { get; internal set; } = [];
+
     // A second click on the chosen side clears it (old app).
     [RelayCommand]
     private void ChooseCurrent() => this.Choose(ConflictResolution.AcceptCurrent);
@@ -95,23 +99,32 @@ public sealed partial class ConflictFileRow(ConflictDialogViewModel owner, GitPa
     private Task OpenInTool() => owner.OpenInToolAsync(this);
 }
 
-/// <summary>A merge tool in the dialog's tool picker.</summary>
-public sealed partial class MergeToolChoice(ConflictDialogViewModel owner, MergeTool tool, bool isSelected) : ObservableObject
+/// <summary>A merge tool in a row's tool menu (old app's split "Open" button with its dropdown).</summary>
+public sealed partial class MergeToolChoice(ConflictDialogViewModel owner, MergeTool tool, bool isSelected, ConflictFileRow? row = null) : ObservableObject
 {
     public MergeTool Tool { get; } = tool;
 
     public string Name => this.Tool.DisplayName;
 
+    public Avalonia.Media.Imaging.Bitmap? Icon { get; } = MergeToolIcons.For(tool);
+
+    public bool HasIcon => this.Icon is not null;
+
     public bool IsSelected { get; } = isSelected;
 
+    /// <summary>Makes the tool the default and, from a row's menu, opens that row's file in it.</summary>
     [RelayCommand]
-    private void Select() => owner.SelectTool(this.Tool);
+    private async Task Select()
+    {
+        owner.SelectTool(this.Tool);
+        if (row is not null) await owner.OpenInToolAsync(row);
+    }
 }
 
 /// <summary>
-/// Resolves the conflicts of a paused merge, revert or cherry-pick (old app's MergeConflictDialog):
-/// per file keep the current side, the incoming side or both, or merge it in an external tool; then
-/// commit or abort. Closing it leaves the operation paused; the banner opens it again. Files the
+/// Resolves the conflicts of a paused merge, revert or cherry-pick (old app's MergeConflictDialog),
+/// or of changes brought along a switch: per file keep the current side, the incoming side or both,
+/// or merge it in an external tool; then commit (a switch has nothing to commit) or abort. Closing it leaves the operation paused; the banner opens it again. Files the
 /// user fixes elsewhere are noticed on every status refresh (the old app polled every 2 s).
 /// </summary>
 public sealed partial class ConflictDialogViewModel : DialogViewModel
@@ -122,12 +135,16 @@ public sealed partial class ConflictDialogViewModel : DialogViewModel
     {
         this.tab = tab;
         this.Kind = state.Kind;
-        this.Incoming = state.Incoming;
+        this.CanAbortOperation = state.CanAbort;
+        this.Incoming = state.Kind == OperationKind.StashApply ? StashViewModel.FormatMessage(state.Incoming).Title : state.Incoming;
         this.Message = this.DefaultMessage;
         this.UpdateTools();
     }
 
     public OperationKind Kind { get; }
+
+    /// <summary>False for a stash applied over other changes: a reset would throw those away too.</summary>
+    public bool CanAbortOperation { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Subtitle))]
@@ -137,19 +154,48 @@ public sealed partial class ConflictDialogViewModel : DialogViewModel
     {
         OperationKind.Revert => "Revert",
         OperationKind.CherryPick => "Cherry-pick",
+        OperationKind.Switch => "Switch",
+        OperationKind.StashApply => "Apply",
         _ => "Merge",
     };
 
-    public string Title => $"{this.Verb} conflicts";
+    public string Title => this.Kind == OperationKind.StashApply ? "Stash conflicts" : $"{this.Verb} conflicts";
 
     public string Subtitle => this.Kind switch
     {
         OperationKind.Revert => $"Reverting {this.Incoming}",
         OperationKind.CherryPick => $"Cherry-picking {this.Incoming}",
+        // git's stash pop: "current" is the new branch, "incoming" the changes brought.
+        OperationKind.Switch => $"Bringing your changes from {this.Incoming} to {this.tab.Snapshot?.Head.Branch ?? "the current branch"}",
+        OperationKind.StashApply => $"Applying \"{this.Incoming}\" to {this.tab.Snapshot?.Head.Branch ?? "the current branch"}",
         _ => $"Merging {this.Incoming} into {this.tab.Snapshot?.Head.Branch ?? "the current branch"}",
     };
 
     public string AbortLabel => $"Abort {this.Verb.ToLowerInvariant()}";
+
+    public string AbortToolTip => this.Kind switch
+    {
+        OperationKind.Switch => $"Go back to {this.Incoming} with your changes as they were before the switch",
+        OperationKind.StashApply => "Put the files back as they were before the stash was applied; the stash entry stays",
+        _ => $"Stop the {this.Verb.ToLowerInvariant()} and go back to where it started",
+    };
+
+    /// <summary>A switch or stash apply makes no commit: the changes stay uncommitted.</summary>
+    public bool NeedsMessage => this.Kind is not (OperationKind.Switch or OperationKind.StashApply);
+
+    public string NoFilesText => this.Kind switch
+    {
+        OperationKind.Switch => "No conflicts left. Complete to keep your changes on this branch.",
+        OperationKind.StashApply => "No conflicts left. Complete to keep the applied changes.",
+        _ => "No conflicts left. Complete to commit.",
+    };
+
+    public string CompleteToolTip => this.Kind switch
+    {
+        OperationKind.Switch => "Stage the chosen versions and drop the copy of your changes kept in the stash",
+        OperationKind.StashApply => "Stage the chosen versions; a popped stash entry is then dropped",
+        _ => "Stage the chosen versions and commit",
+    };
 
     public string CompleteLabel => this.Busy ? "Completing…" : $"Complete {this.Verb.ToLowerInvariant()}";
 
@@ -157,6 +203,7 @@ public sealed partial class ConflictDialogViewModel : DialogViewModel
     {
         OperationKind.Revert => $"Revert \"{this.Incoming}\"",
         OperationKind.CherryPick => $"Cherry-pick {this.Incoming}",
+        OperationKind.Switch or OperationKind.StashApply => "",
         _ => $"Merge branch '{this.Incoming}'",
     };
 
@@ -187,11 +234,11 @@ public sealed partial class ConflictDialogViewModel : DialogViewModel
     // ── Merge tools ──────────────────────────────────────────────────
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasTool), nameof(NoTool), nameof(OpenLabel))]
+    [NotifyPropertyChangedFor(nameof(HasTool), nameof(NoTool), nameof(OpenLabel), nameof(OpenToolTip), nameof(ToolIcon), nameof(HasToolIcon))]
     public partial MergeTool? Tool { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasManyTools))]
+    [NotifyPropertyChangedFor(nameof(HasManyTools), nameof(OpenCornerRadius))]
     public partial IReadOnlyList<MergeToolChoice> ToolChoices { get; private set; } = [];
 
     public bool HasTool => this.Tool is not null;
@@ -200,12 +247,18 @@ public sealed partial class ConflictDialogViewModel : DialogViewModel
 
     public bool HasManyTools => this.ToolChoices.Count > 1;
 
+    /// <summary>Square on the right when the menu arrow sits next to the Open button.</summary>
+    public Avalonia.CornerRadius OpenCornerRadius => this.HasManyTools ? new(4, 0, 0, 4) : new(4);
+
     public string OpenLabel => this.Tool is { } t ? $"Open in {t.DisplayName}" : "No merge tool";
 
-    public string NoToolTip => "No supported merge tool found (VS Code, Rider, IntelliJ, Meld, KDiff3, Beyond Compare, Vim)";
+    public string OpenToolTip => this.Tool is null ? this.NoToolTip : this.OpenLabel;
 
-    /// <summary>Raised when a tool was picked, so the view closes the picker.</summary>
-    public event Action? ToolPickerCloseRequested;
+    public Avalonia.Media.Imaging.Bitmap? ToolIcon => MergeToolIcons.For(this.Tool);
+
+    public bool HasToolIcon => this.ToolIcon is not null;
+
+    public string NoToolTip => "No supported merge tool found (VS Code, Rider, IntelliJ, Meld, KDiff3, Beyond Compare, Vim)";
 
     private void UpdateTools()
     {
@@ -213,7 +266,11 @@ public sealed partial class ConflictDialogViewModel : DialogViewModel
         var tool = registry.Pick(this.tab.MainShell.Settings.PreferredMergeTool);
         this.Tool = tool;
         this.ToolChoices = [.. registry.Available().Select(t => new MergeToolChoice(this, t, t.Id == tool?.Id))];
+        foreach (var row in this.Files) this.UpdateTools(row);
     }
+
+    private void UpdateTools(ConflictFileRow row) =>
+        row.ToolChoices = [.. this.ToolChoices.Select(c => new MergeToolChoice(this, c.Tool, c.IsSelected, row))];
 
     internal void SelectTool(MergeTool tool)
     {
@@ -221,7 +278,6 @@ public sealed partial class ConflictDialogViewModel : DialogViewModel
         shell.Settings.PreferredMergeTool = tool.Id;
         shell.Store.Save();
         this.UpdateTools();
-        this.ToolPickerCloseRequested?.Invoke();
     }
 
     internal async Task OpenInToolAsync(ConflictFileRow row)
@@ -273,7 +329,9 @@ public sealed partial class ConflictDialogViewModel : DialogViewModel
         }
         foreach (var info in counts.Where(c => byPath.ContainsKey(c.Path)))
         {
-            this.Files.Add(new ConflictFileRow(this, info.Path, info.ConflictCount, info.CanMergeLines, info.IsLfs));
+            var row = new ConflictFileRow(this, info.Path, info.ConflictCount, info.CanMergeLines, info.IsLfs);
+            this.UpdateTools(row);
+            this.Files.Add(row);
         }
         this.Loaded = true;
         this.OnPropertyChanged(nameof(this.NoFiles));
@@ -284,7 +342,7 @@ public sealed partial class ConflictDialogViewModel : DialogViewModel
 
     // ── Completing and aborting ──────────────────────────────────────
 
-    private bool CanComplete() => !this.Busy && this.Loaded && this.Message.Trim().Length > 0 && this.Files.All(f => f.IsHandled);
+    private bool CanComplete() => !this.Busy && this.Loaded && (!this.NeedsMessage || this.Message.Trim().Length > 0) && this.Files.All(f => f.IsHandled);
 
     [RelayCommand(CanExecute = nameof(CanComplete))]
     private async Task Complete()
@@ -326,12 +384,14 @@ public sealed partial class ConflictDialogViewModel : DialogViewModel
         {
             OperationKind.Revert => $"Reverted {this.Incoming}",
             OperationKind.CherryPick => $"Cherry-picked {this.Incoming}",
+            OperationKind.Switch => $"Your changes from {this.Incoming} are on {this.tab.Snapshot?.Head.Branch ?? "this branch"}",
+            OperationKind.StashApply => $"Applied stash \"{this.Incoming}\"",
             _ => $"Merged {this.Incoming}",
         });
         this.Close(true);
     }
 
-    private bool CanAbort() => !this.Busy;
+    private bool CanAbort() => !this.Busy && this.CanAbortOperation;
 
     [RelayCommand(CanExecute = nameof(CanAbort))]
     private async Task Abort()
@@ -342,6 +402,9 @@ public sealed partial class ConflictDialogViewModel : DialogViewModel
         var done = await this.tab.RunAsync($"Abort {this.Verb.ToLowerInvariant():public}", (repo, ct) => repo.AbortOperationAsync(kind, ct));
         this.Busy = false;
         this.CanClose = true;
-        if (done) this.Close(false);
+        if (!done) return;
+        if (kind == OperationKind.Switch) this.tab.MainShell.ShowInfo($"Back on {this.Incoming} with your changes");
+        if (kind == OperationKind.StashApply) this.tab.MainShell.ShowInfo("The stash was not applied; its entry is still there");
+        this.Close(false);
     }
 }

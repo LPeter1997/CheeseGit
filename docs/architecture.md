@@ -35,7 +35,10 @@ branches with a heuristic that dropped commits and edges. Each section below say
   with its operation, exit code and duration.
 
 **Success and state come from exit codes and repository state, never from message text.** After a merge, the engine
-reads `MERGE_HEAD` (through `rev-parse --git-path`) and the unmerged index entries. Failures are typed
+reads `MERGE_HEAD` (through `rev-parse --git-path`) and the unmerged index entries. Where git keeps no state (a stash apply or pop
+that stops on conflicts, from the Stash tab or while bringing changes along a switch), the engine writes its own
+file in the git dir (`CHEESEGIT_STASH`) and checks it against the repository (HEAD, the stash entry, for an apply
+the unmerged entries) whenever it reads it. Failures are typed
 (`GitErrorCode.NotFullyMerged`, `AlreadyPushed`, …). Stderr is for display only.
 
 **Bytes, not strings.** Output is NUL-separated (`-z`, `%x00`) and parsed as bytes. Paths are opaque bytes with a
@@ -111,6 +114,9 @@ faster (850 → 180 ms on 100k commits).
   keep it when it is hidden. The checked-out branch's own commits get a colour of their own. Chain ids wrap instead of
   overflowing.
 - **Local-only commits** (reachable from local branches, not from the chosen remote) get a hollow, dashed dot.
+  They are found after the graph is shown (`LocalOnlyCommitsAsync`), keeping the previous markers until then: the
+  walk excludes every branch of the remote, and with thousands of them it took 1.9 s of a 3 s load on Windows, and
+  33–45 s while the machine was busy after a pull. A newer graph cancels a running walk instead of queueing behind it.
 - **Drawing.** `GraphCell` draws each row from the layout's segments; the list virtualizes rows; the graph column is
   as wide as the widest lane on screen. Hovering a dot, or a branch in the dropdown, fades everything but
   that lane chain. `HistoryView.BranchesOnLine` names a dot's branches for its tooltip by walking the chain's edges up
@@ -153,7 +159,9 @@ git and ssh ask for credentials, passphrases and host keys in the app's dialogs:
 - Every list virtualizes: file lists (100k untracked files), branch lists (1,000+ refs), history, stash.
 - The command log is a bottom panel opened from the status bar, grouped by operation: each user action is a row
   (✓/✗, time, label, repository, call count, duration) that expands to its git calls (command, exit code, duration,
-  stderr). Background work folds into one muted row per label ("Refresh ×14"). An operation's ✗ comes from the code
+  stderr). Background work folds into one muted row per label ("Refresh ×14"), showing the latest run; the slowest
+  earlier run is kept too (its duration in the summary, its calls in the export), since a report's slow refreshes had
+  been folded away behind a fast one. An operation's ✗ comes from the code
   that ran it, not from exit codes, since many calls answer with a non-zero exit on purpose. Filter, errors only,
   export and copy.
 - Problem reports (`Anonymizer` in Core, `ReportAnonymizer`, `ReportCapture`):
@@ -170,6 +178,9 @@ git and ssh ask for credentials, passphrases and host keys in the app's dialogs:
     `{x:public}` are not private), and the log adds its subjects, working folders and the refs and paths in arguments
     to the dictionary. Arguments are anonymized by position: refs after `--end-of-options`, paths after `--`,
     messages after `-m`/`--message`.
+  - A ref or path segment that is one of git's own words (`pull`, `branch`, `commit`, `local`, `dependabot`, …) is
+    not a dictionary entry on its own (the whole name still is): a repository with 15k refs had such segments, and its
+    log read `git hlxo` and `HEAD^{qskblu}`.
   - The screenshot overrides every shown text at `BindingPriority.Animation` and undoes it after the frame, so
     bindings and view models are untouched. Text boxes are covered by an adorner instead: their presenter's text is
     bound back to the box and the box's to the view model, and overriding it replaced what the user typed. Rendering

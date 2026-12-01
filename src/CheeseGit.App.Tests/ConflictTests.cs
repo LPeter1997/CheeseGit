@@ -320,14 +320,24 @@ public class ConflictTests
 
         Assert.Equal("Visual Studio Code", dialog.Tool?.DisplayName);
         Assert.True(dialog.HasManyTools);
+        Assert.True(dialog.HasToolIcon);
         Assert.Equal("Open in Visual Studio Code", dialog.OpenLabel);
-        dialog.ToolChoices.Single(c => c.Tool.Id == "meld").SelectCommand.Execute(null);
+
+        // Picking a tool in a row's menu opens that file in it and makes it the default.
+        var main = dialog.Files.Single(f => f.DisplayPath == "src/main.ts");
+        var meld = main.ToolChoices.Single(c => c.Tool.Id == "meld");
+        Assert.False(meld.HasIcon);
+        await meld.SelectCommand.ExecuteAsync(null);
         Assert.Equal("meld", app.Main.Settings.PreferredMergeTool);
         Assert.Equal("Open in Meld", dialog.OpenLabel);
-
-        var main = dialog.Files.Single(f => f.DisplayPath == "src/main.ts");
-        await main.OpenInToolCommand.ExecuteAsync(null);
+        Assert.False(dialog.HasToolIcon);
+        Assert.True(main.ToolChoices.Single(c => c.Tool.Id == "meld").IsSelected);
+        Assert.True(dialog.Files.All(f => f.ToolChoices.Single(c => c.IsSelected).Tool.Id == "meld"));
         var psi = Assert.Single(started);
+        started.Clear();
+        await main.OpenInToolCommand.ExecuteAsync(null);
+        Assert.Equal("/usr/bin/meld", Assert.Single(started).FileName);
+        Assert.Equal(psi.ArgumentList[1], started[0].ArgumentList[1]);
         Assert.Equal("/usr/bin/meld", psi.FileName);
         // meld --output MERGED LOCAL BASE REMOTE
         Assert.Equal(repo.FullPath(Path.Combine("src", "main.ts")), psi.ArgumentList[1]);

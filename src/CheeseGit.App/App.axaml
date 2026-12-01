@@ -39,6 +39,12 @@
   <Application.Styles>
     <FluentTheme />
 
+    <!-- Flyouts, menus, tooltips and drop-downs are separate windows: they take the UI zoom from the
+         LayoutTransformControl above their target (Popup.UpdateHostSizing reads TransformToVisual). -->
+    <Style Selector="Popup">
+      <Setter Property="InheritsTransform" Value="True" />
+    </Style>
+
     <Style Selector="TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource Fg}" />
       <Setter Property="FontSize" Value="13" />

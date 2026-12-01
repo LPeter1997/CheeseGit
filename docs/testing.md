@@ -44,7 +44,21 @@ every profile:
 - octopus, criss-cross and second-root merges, with branch names that clash with files and tags, look like options
   or look like remotes;
 - a paused merge (content, modify/delete, add/add and CRLF conflicts);
-- 1,000 branches with 200 tags and 300 remote branches; a 100k-commit history; a 100k-file worktree (`LargeWorktree`).
+- 1,000 branches with 200 tags and 300 remote branches; a 100k-commit history; a 100k-file worktree (`LargeWorktree`);
+- the playground (below).
+
+## Playground
+
+`src/playground.sh [dir] [--open]` (`playground.ps1 [-Dir <dir>] [-Open]` on Windows) builds the `Playground` fixture: a
+made-up "cheese shop" project for trying flows by hand, so nobody has to hunt for a repository with the right shape.
+It replaces an earlier playground in the folder (default `$TMPDIR/cheesegit-playground`) and prints what it holds
+(`FixtureGenerator.PlaygroundGuide`, also saved as `PLAYGROUND.txt`): staged, partially staged, unstaged and untracked
+changes (an image, CRLF, a staged rename, a five-hunk diff), branches that merge cleanly or conflict in one file or in
+every way (content, modify/delete, add/add, binary), one whose switch conflicts with the local changes, a revert that
+conflicts, cherry-pick candidates, a bare `origin` next to it with every ahead/behind case and a remote-only branch,
+tags, a stash that applies and one that conflicts. Files that the conflicts, the pull and the stashes touch are clean
+in the working tree, but git refuses merges, reverts, cherry-picks and pulls while anything is staged: commit or stash
+first. `PlaygroundTests` checks each promise of the guide, so keep the two in step when changing it.
 
 `FixtureTests` runs every fixture through invariants that compare two independent readings of the same state: status
 against per-file diffs, numstat against the parsed patch, `rev-list --count` against the loaded DAG (also with each

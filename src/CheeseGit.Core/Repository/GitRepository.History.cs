@@ -38,11 +38,23 @@ public sealed partial class GitRepository
             .GroupBy(r => r.Target)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<RefInfo>)[.. g.OrderBy(r => r.Kind).ThenBy(r => r.FullName, StringComparer.Ordinal)]);
 
-        var localOnly = request.Remote is { } r2
-            ? await this.LocalOnlyCommitsAsync(r2, branches.Where(b => b.StartsWith("refs/heads/", StringComparison.Ordinal)).ToList(), refs, ct)
+        var localOnly = request.Remote is { } r2 && request.LocalOnly
+            ? await this.LocalOnlyCommitsAsync(r2, LocalBranches(branches), refs, ct)
             : [];
         return new HistoryGraph(dag, branches, refsByCommit, localOnly, defaultBranch);
     }
+
+    /// <summary>
+    /// The commits of <paramref name="graph"/>'s local branches that are not on <paramref name="remote"/>,
+    /// from the refs it was loaded with. Separate from <see cref="LoadHistoryAsync"/> so the graph can be
+    /// shown first: with thousands of remote branches to exclude, this walk took 1.9 s of a 3 s load on
+    /// Windows, and 33-45 s while the machine was busy.
+    /// </summary>
+    public Task<HashSet<Oid>> LocalOnlyCommitsAsync(HistoryGraph graph, string remote, CancellationToken ct = default) =>
+        this.LocalOnlyCommitsAsync(remote, LocalBranches(graph.Branches), [.. graph.RefsByCommit.Values.SelectMany(r => r)], ct);
+
+    private static List<string> LocalBranches(IEnumerable<string> branches) =>
+        branches.Where(b => b.StartsWith("refs/heads/", StringComparison.Ordinal)).ToList();
 
     private static string? DefaultBranchOf(string? remoteDefault, string? remote, IReadOnlySet<string> locals)
     {

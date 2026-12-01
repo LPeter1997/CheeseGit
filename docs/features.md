@@ -92,8 +92,14 @@ The branch name in the branch bar opens the dropdown:
 "Leave on <old>". The answer can be remembered (Settings → Changes on switch).
 - Bringing is a plain switch. When git refuses it (the changes touch files that differ on the new branch: "would
   be overwritten by checkout"), the changes go through the stash instead (`stash push -u`, switch, `stash pop
-  --index`), so git merges them into the new branch. Clashes are left as conflicts to resolve, with the entry kept
-  ("CheeseGit: changes brought from <branch>") and an alert. If the staged changes do not apply as staged, they come
+  --index`), so git merges them into the new branch. Clashes pause the switch, like a merge: the stash entry is kept
+  ("CheeseGit: changes brought from <branch>"), the banner says "Switch from <branch> in progress" and the conflict
+  dialog opens. Complete stages the chosen versions and drops the kept entry (nothing is committed); Abort resets the
+  tree, removes the untracked files the stash brought, switches back and pops the entry there, so the changes return
+  as they were, staged ones staged. git keeps no state for a stash that stops on conflicts, so the engine writes its
+  own, `CHEESEGIT_STASH` in the git dir (what paused, stash entry, HEAD, branch left); the pause ends when HEAD
+  moves or the entry is gone, in a terminal too. (A toast alone was missed: a user found markers in their files with no way to
+  resolve them or go back.) If the staged changes do not apply as staged, they come
   back unstaged and an alert says so. Whether git refused is read from the repository (still on the old branch, with
   changes), not from its message; a switch that fails for another reason fails again and the changes are put back.
 - Leaving stashes everything, untracked files too, as "CheeseGit: changes left on <branch>"; a failed switch pops it.
@@ -132,21 +138,26 @@ Ahead/behind is its tooltip.
 - **Cherry-pick** runs the selected commits oldest first in one `git cherry-pick -x`. A conflict pauses the sequence
   and opens the dialog; completing continues it, and a later conflict reuses the dialog. Picks that become empty are
   skipped and counted. If git refuses outright (local changes), `cherry-pick --quit` clears the sequencer.
-- **The conflict dialog** (merges, reverts, cherry-picks): one row per file with its conflict count and Current /
+- **The conflict dialog** (merges, reverts, cherry-picks, switches that bring conflicting changes, stash applies and
+  pops): one row per file with its conflict count and Current /
   Incoming / Both. Complete is enabled once every file is chosen or resolved elsewhere.
   - The message is git's prepared one, editable. Continue goes through `MERGE_MSG`, so the sequencer state stays
     git's.
   - A file whose markers were removed in an editor shows "Resolved" and is staged as it is on disk
     (`ConflictResolution.KeepWorkingTree`), so the user's edit is kept. A file staged in a terminal needs nothing.
     The dialog re-reads on every status refresh.
-  - "Open in <tool>" runs an external merge tool with the three versions (from the index stages, with the file's
+  - Paths are shortened from the middle with the folder muted, so the file name stays readable.
+  - Each row's "Open" button (the tool's logo, devicon PNGs rasterized from the old app's SVGs in
+    `Assets/MergeTools`) runs the default merge tool; its arrow lists the other installed tools, and picking one opens
+    the file in it and makes it the default. Open runs an external merge tool with the three versions (from the index stages, with the file's
     extension) and the working-tree file as output, with the arguments `git mergetool` uses: VS Code, NeoVim, Vim (in
     a terminal), Rider, IntelliJ, KDiff3, Meld, Beyond Compare, Visual Studio. Tools are found on PATH; the choice is
     remembered. A file added on both sides has no base: tools then get the two sides without one, because an empty
     base marks the whole file as conflicting, and VS Code opens the file with git's markers instead. Visual Studio
     needs a base and still gets an empty one.
   - Abort, or Later to leave the operation paused. Finished in a terminal, the dialog closes by itself.
-- **The banner** shows a paused merge, revert, cherry-pick or rebase, also one started outside the app. A rebase can
+- **The banner** shows a paused merge, revert, cherry-pick, rebase, switch or stash apply, also one started outside
+  the app (a stash apply only from the app: git leaves no trace of one). A rebase can
   be continued or aborted from it; the branch bar names the branch being rebased.
 
 ## Stash
@@ -157,11 +168,21 @@ Ahead/behind is its tooltip.
   `git stash show` skips).
 - Entries are followed by commit id, so a stash made in a terminal (which renumbers every entry) does not make an
   action hit the wrong one.
-- A pop that conflicts keeps the entry, as git does, and says so.
+- An apply or pop that conflicts pauses like a merge (same state file as a switch): the banner reads `Stash "<message>"
+  applied with N conflicted files` and the conflict dialog opens, with no commit message. Current is the branch,
+  Incoming the stash. Complete stages the chosen versions and drops a popped entry (git keeps it on conflicts); an
+  applied one stays. Abort ("put the files back") resets to HEAD and removes the untracked files the stash brought;
+  the entry stays. It is offered only when the tracked files had no changes before the apply, since the reset would
+  throw those away too. Resolving outside the dialog (staging list, terminal) ends the pause, since nothing is left
+  to do.
 
 ## Settings and the rest
 
-- Settings: theme, diff layout, changes on switch, merge tool, native Wayland, LFS previews, update checks.
+- Settings: theme, zoom, diff layout, changes on switch, merge tool, native Wayland, LFS previews, update checks.
+- Zoom (80–200%, also Ctrl+plus, Ctrl+minus, Ctrl+0) scales the whole window live, on top of the system's display
+  scaling: a `LayoutTransformControl` around the content, and every popup (menus, flyouts, tooltips, drop-downs, which
+  are separate windows) inherits it through `Popup.InheritsTransform`. Avalonia has no runtime override of the
+  render scaling, and font-size-only scaling would leave icons, paddings and the custom-drawn diff and graph behind.
 - Updates and What's new: see `release.md`.
 - AppImage: asks once to add itself to the applications menu; the options menu keeps "Add to Applications Menu".
 - On first start without settings, the old app's `state.json` gives the open tabs, theme and merge tool.

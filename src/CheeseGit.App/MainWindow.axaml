@@ -51,13 +51,13 @@
               <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
               <TextBlock Classes="muted small" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
-            <Button Grid.Column="1" Name="AbortOperation" Classes="flat danger" Content="{Binding AbortLabel}" Command="{Binding AbortCommand}"
+            <Button Grid.Column="1" Name="AbortOperation" Classes="flat danger" Content="{Binding AbortLabel}" Command="{Binding AbortCommand}" ToolTip.Tip="{Binding AbortToolTip}" IsVisible="{Binding CanAbortOperation}"
                     VerticalAlignment="Top" Padding="10,4" FontSize="12" />
           </Grid>
           <Border Grid.Row="1" BorderBrush="{DynamicResource Border}" BorderThickness="0,1">
             <ScrollViewer MaxHeight="340" Padding="12,10">
               <StackPanel Spacing="6">
-                <TextBlock Classes="muted small" Text="No conflicts left. Complete to commit." IsVisible="{Binding NoFiles}" Margin="4,6" />
+                <TextBlock Classes="muted small" Text="{Binding NoFilesText}" IsVisible="{Binding NoFiles}" Margin="4,6" />
                 <ItemsControl ItemsSource="{Binding Files}">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -77,10 +77,9 @@
                               <c:Icon Data="{StaticResource IconCheck}" Width="11" Height="11" Stroke="{DynamicResource Success}" />
                             </Border>
                           </Panel>
-                          <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12" ToolTip.Tip="{Binding DisplayPath}">
-                            <Run Text="{Binding Directory}" Foreground="{DynamicResource FgMuted}" />
-                            <Run Text="{Binding FileName}" FontWeight="Medium" />
-                          </TextBlock>
+                          <!-- Shortened from the middle, so the file name stays readable (a plain trim cut it off) -->
+                          <c:SmartPath Grid.Column="1" Text="{Binding DisplayPath}" DirectoryForeground="{DynamicResource FgMuted}" FontSize="12" VerticalAlignment="Center"
+                                       ToolTip.Tip="{Binding DisplayPath}" />
                           <Border Grid.Column="2" Background="{DynamicResource BgHover}" CornerRadius="3" Padding="4,1" Margin="8,0,0,0" VerticalAlignment="Center"
                                   IsVisible="{Binding IsLfs}" ToolTip.Tip="Stored in Git LFS">
                             <TextBlock Text="LFS" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource FgMuted}" />
@@ -93,8 +92,46 @@
                                     ToolTip.Tip="Take the incoming version" />
                             <Button Classes="flat pill" Classes.selected="{Binding IsBoth}" Content="Both" Command="{Binding ChooseBothCommand}" IsVisible="{Binding CanMergeLines}"
                                     ToolTip.Tip="Keep both sides, current first" />
-                            <Button Classes="flat pill tool" Content="{Binding Owner.OpenLabel}" Command="{Binding OpenInToolCommand}" IsEnabled="{Binding Owner.HasTool}" IsVisible="{Binding CanMergeLines}"
-                                    ToolTip.Tip="{Binding Owner.OpenLabel}" ToolTip.ShowOnDisabled="True" MaxWidth="170" Margin="4,0,0,0" />
+                            <!-- Old app's split button: the default tool's logo and "Open", the arrow picks another tool -->
+                            <StackPanel Orientation="Horizontal" IsVisible="{Binding CanMergeLines}" Margin="6,0,0,0">
+                              <Button Name="OpenInTool" Classes="flat pill tool" Command="{Binding OpenInToolCommand}" IsEnabled="{Binding Owner.HasTool}"
+                                      ToolTip.Tip="{Binding Owner.OpenToolTip}" ToolTip.ShowOnDisabled="True" Padding="6,2"
+                                      CornerRadius="{Binding Owner.OpenCornerRadius}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                  <Panel Width="14" Height="14" VerticalAlignment="Center">
+                                    <Image Source="{Binding Owner.ToolIcon}" IsVisible="{Binding Owner.HasToolIcon}" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                    <c:Icon Data="{StaticResource IconMerge}" Width="14" Height="14" IsVisible="{Binding !Owner.HasToolIcon}" />
+                                  </Panel>
+                                  <!-- AccessText, not TextBlock: the global TextBlock style (exact type match) would override the pill's size and colour -->
+                                  <AccessText Text="Open" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
+                              <Button Name="ToolMenu" Classes="flat pill tool" Padding="3,2" CornerRadius="0,4,4,0" IsVisible="{Binding Owner.HasManyTools}" ToolTip.Tip="Open in another merge tool">
+                                <c:Icon Data="{StaticResource IconChevronDown}" Width="10" Height="10" VerticalAlignment="Center" />
+                                <Button.Flyout>
+                                  <MenuFlyout Placement="BottomEdgeAlignedRight" ItemsSource="{Binding ToolChoices}">
+                                    <MenuFlyout.ItemTemplate>
+                                      <DataTemplate DataType="vm:MergeToolChoice">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                          <Panel Width="16" Height="16" VerticalAlignment="Center">
+                                            <Image Source="{Binding Icon}" IsVisible="{Binding HasIcon}" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                            <c:Icon Data="{StaticResource IconMerge}" Width="16" Height="16" IsVisible="{Binding !HasIcon}" />
+                                          </Panel>
+                                          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                      </DataTemplate>
+                                    </MenuFlyout.ItemTemplate>
+                                    <MenuFlyout.ItemContainerTheme>
+                                      <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MergeToolChoice">
+                                        <Setter Property="Command" Value="{Binding SelectCommand}" />
+                                        <Setter Property="ToggleType" Value="Radio" />
+                                        <Setter Property="IsChecked" Value="{Binding IsSelected}" />
+                                      </ControlTheme>
+                                    </MenuFlyout.ItemContainerTheme>
+                                  </MenuFlyout>
+                                </Button.Flyout>
+                              </Button>
+                            </StackPanel>
                           </StackPanel>
                         </Grid>
                       </Border>
@@ -106,33 +143,12 @@
           </Border>
           <TextBlock Grid.Row="2" Classes="danger small" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" Margin="16,8,16,0" />
           <Grid Grid.Row="3" RowDefinitions="Auto,Auto" Margin="16,10,16,14">
-            <TextBox c:Anonymize.Mode="Scramble" Text="{Binding Message}" PlaceholderText="Commit message" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="120" FontSize="12" />
+            <TextBox c:Anonymize.Mode="Scramble" Text="{Binding Message}" IsVisible="{Binding NeedsMessage}" PlaceholderText="Commit message" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" MaxHeight="120" FontSize="12" />
             <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="0,10,0,0">
-              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Classes="muted tiny" Text="Merge tool:" VerticalAlignment="Center" />
-                <TextBlock Classes="muted tiny" Text="none found" IsVisible="{Binding NoTool}" VerticalAlignment="Center" ToolTip.Tip="{Binding NoToolTip}" />
-                <Button Classes="flat" Padding="6,2" FontSize="11" IsVisible="{Binding HasTool}" IsEnabled="{Binding HasManyTools}" ToolTip.Tip="Choose the merge tool">
-                  <StackPanel Orientation="Horizontal" Spacing="4">
-                    <TextBlock Text="{Binding Tool.DisplayName, FallbackValue=''}" FontSize="11" VerticalAlignment="Center" />
-                    <c:Icon Data="{StaticResource IconChevronDown}" Width="8" Height="8" IsVisible="{Binding HasManyTools}" />
-                  </StackPanel>
-                  <Button.Flyout>
-                    <MenuFlyout Placement="TopEdgeAlignedLeft" ItemsSource="{Binding ToolChoices}">
-                      <MenuFlyout.ItemContainerTheme>
-                        <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MergeToolChoice">
-                          <Setter Property="Header" Value="{Binding Name}" />
-                          <Setter Property="Command" Value="{Binding SelectCommand}" />
-                          <Setter Property="ToggleType" Value="Radio" />
-                          <Setter Property="IsChecked" Value="{Binding IsSelected}" />
-                        </ControlTheme>
-                      </MenuFlyout.ItemContainerTheme>
-                    </MenuFlyout>
-                  </Button.Flyout>
-                </Button>
-              </StackPanel>
+              <TextBlock Classes="muted tiny" Text="No merge tool found" IsVisible="{Binding NoTool}" VerticalAlignment="Center" ToolTip.Tip="{Binding NoToolTip}" />
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
                 <Button Classes="flat" Content="Later" Command="{Binding CancelCommand}" ToolTip.Tip="Close; the operation stays paused and the banner opens this again" />
-                <Button Name="CompleteOperation" Classes="primary" Content="{Binding CompleteLabel}" Command="{Binding CompleteCommand}" Padding="14,6" />
+                <Button Name="CompleteOperation" Classes="primary" Content="{Binding CompleteLabel}" Command="{Binding CompleteCommand}" ToolTip.Tip="{Binding CompleteToolTip}" Padding="14,6" />
               </StackPanel>
             </Grid>
           </Grid>
@@ -313,6 +329,10 @@
             <ComboBox Grid.Column="1" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" HorizontalAlignment="Stretch" />
           </Grid>
           <Grid ColumnDefinitions="140,*">
+            <TextBlock Classes="muted" Text="Zoom" VerticalAlignment="Center" ToolTip.Tip="Size of everything in the window, on top of the system's display scaling (Ctrl+plus, Ctrl+minus, Ctrl+0)" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding UiScaleChoices}" SelectedItem="{Binding UiScale}" HorizontalAlignment="Stretch" />
+          </Grid>
+          <Grid ColumnDefinitions="140,*">
             <TextBlock Classes="muted" Text="Changes on switch" VerticalAlignment="Center" ToolTip.Tip="What happens to uncommitted changes when you switch branches" />
             <ComboBox Grid.Column="1" ItemsSource="{Binding SwitchChangesChoices}" SelectedItem="{Binding SwitchChanges}" HorizontalAlignment="Stretch" />
           </Grid>
@@ -409,7 +429,9 @@
     </DataTemplate>
   </Window.DataTemplates>
 
-  <!-- The background is set here too so a snapshot of the content (not the window) is opaque. -->
+  <!-- UI zoom (MainViewModel.UiScale): a layout transform over everything; popups inherit it (App.axaml).
+       The background is set here too so a snapshot of the content (not the window) is opaque. -->
+  <LayoutTransformControl Name="ScaleRoot">
   <Panel Background="{DynamicResource Bg}">
     <Grid RowDefinitions="36,Auto,*,Auto,Auto">
       <!-- Title bar: repository tabs, add menu, drag area, options, window controls -->
@@ -580,6 +602,7 @@
       <ContentControl Name="DialogHost" Content="{Binding Dialog}" HorizontalAlignment="Center" VerticalAlignment="Center" />
     </Border>
   </Panel>
+  </LayoutTransformControl>
 
   <Window.Styles>
     <Style Selector="Border.tab">

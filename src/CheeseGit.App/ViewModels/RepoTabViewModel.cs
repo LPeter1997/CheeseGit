@@ -199,10 +199,14 @@ public sealed partial class RepoTabViewModel : ObservableObject, IDisposable
 
     public string StashTabLabel => $"Stash ({this.StashCount})";
 
-    /// <summary>A paused merge, revert, cherry-pick or rebase (old app's merge-in-progress banner).</summary>
+    /// <summary>A paused merge, revert, cherry-pick, rebase or switch (old app's merge-in-progress banner).</summary>
     public string? OperationBanner => this.Snapshot?.Operation switch
     {
         null or { Kind: OperationKind.None } => null,
+        { Kind: OperationKind.Switch } op => $"Switch from {op.Incoming} in progress: "
+            + (op.ConflictCount > 0 ? $"your changes conflict with this branch in {op.ConflictCount} {(op.ConflictCount == 1 ? "file" : "files")}" : "no conflicts left"),
+        // Ends by itself once no conflicts are left (GitRepository.PausedStashAsync).
+        { Kind: OperationKind.StashApply } op => $"Stash \"{StashViewModel.FormatMessage(op.Incoming).Title}\" applied with {op.ConflictCount} conflicted {(op.ConflictCount == 1 ? "file" : "files")}",
         var op => $"{NameOf(op.Kind)} in progress" + (op.Incoming.Length > 0 ? $" ({op.Incoming})" : "")
             + (op.ConflictCount > 0 ? $": {op.ConflictCount} conflicted {(op.ConflictCount == 1 ? "file" : "files")}"
                 : op.Kind == OperationKind.Rebase ? "" : ": no conflicts left"),
@@ -210,8 +214,8 @@ public sealed partial class RepoTabViewModel : ObservableObject, IDisposable
 
     public bool HasOperation => this.OperationBanner is not null;
 
-    /// <summary>The conflict dialog handles merges, reverts and cherry-picks; a rebase only gets the banner.</summary>
-    public bool CanResolveOperation => this.Snapshot?.Operation.Kind is OperationKind.Merge or OperationKind.Revert or OperationKind.CherryPick;
+    /// <summary>The conflict dialog handles merges, reverts, cherry-picks, switches and stash applies; a rebase only gets the banner.</summary>
+    public bool CanResolveOperation => this.Snapshot?.Operation.Kind is OperationKind.Merge or OperationKind.Revert or OperationKind.CherryPick or OperationKind.Switch or OperationKind.StashApply;
 
     /// <summary>A paused rebase (a pull with pull.rebase, or one started in a terminal): the banner continues or aborts it.</summary>
     public bool IsRebasing => this.Snapshot?.Operation.Kind == OperationKind.Rebase;
@@ -237,12 +241,13 @@ public sealed partial class RepoTabViewModel : ObservableObject, IDisposable
         await this.RunAsync("Abort rebase", (repo, ct) => repo.RebaseAbortAsync(ct), blocking: true);
     }
 
-    /// <summary>"Merge", "Revert", "Cherry-pick" or "Rebase" for the paused operation; empty when there is none.</summary>
+    /// <summary>"Merge", "Revert", "Cherry-pick", "Rebase" or "Switch" for the paused operation; empty when there is none.</summary>
     public string OperationName => this.Snapshot?.Operation is { Kind: not OperationKind.None } op ? NameOf(op.Kind) : "";
 
     private static string NameOf(OperationKind kind) => kind switch
     {
         OperationKind.CherryPick => "Cherry-pick",
+        OperationKind.StashApply => "Stash apply",
         _ => kind.ToString(),
     };
 
@@ -643,7 +648,8 @@ public sealed partial class RepoTabViewModel : ObservableObject, IDisposable
                 this.shell.ShowInfo($"Your changes were merged into {target}, but the staged ones did not apply as staged: they are all unstaged now.");
                 break;
             case BringOutcome.Conflicts:
-                this.shell.ShowInfo($"Your changes conflict with {target}. Resolve them in the staging list; a copy is kept in the stash.");
+                // The switch is paused (the banner says so): resolve, or abort back to the branch left.
+                await this.OpenConflictsAfterAsync();
                 break;
             case BringOutcome.Kept:
                 this.shell.ShowError($"Some of your changes could not be brought to {target}. They are kept in the stash.");
