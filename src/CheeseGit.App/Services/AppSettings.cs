@@ -42,6 +42,9 @@ public sealed class AppSettings
 
     public double CommitFormHeight { get; set; } = 170;
 
+    /// <summary>The unstaged list's share of the height the two staging lists have together (0–1).</summary>
+    public double UnstagedListShare { get; set; } = 0.5;
+
     public bool CommandLogOpen { get; set; }
 
     public double CommandLogHeight { get; set; } = 240;

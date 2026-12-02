@@ -5,9 +5,9 @@
              xmlns:c="using:CheeseGit.App.Controls"
              x:Class="CheeseGit.App.Views.StagingView"
              x:DataType="vm:StagingViewModel">
-  <Grid Name="Layout" RowDefinitions="Auto,*,*,Auto,170">
+  <Grid Name="Layout" RowDefinitions="Auto,*,Auto,*,Auto,170">
     <!-- Working tree clean -->
-    <StackPanel Grid.Row="0" Grid.RowSpan="3" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsClean}">
+    <StackPanel Grid.Row="0" Grid.RowSpan="4" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsClean}">
       <c:Icon Data="{StaticResource IconClean}" Width="30" Height="30" Stroke="{DynamicResource Success}" Opacity="0.7" HorizontalAlignment="Center" />
       <TextBlock Classes="muted small" Text="Working tree clean" HorizontalAlignment="Center" />
       <Button Classes="link" Content="Make empty commit." HorizontalAlignment="Center" Command="{Binding EnableEmptyCommitCommand}" IsVisible="{Binding ShowEmptyCommitLink}" />
@@ -26,12 +26,14 @@
     </Border>
 
     <v:FileListView Grid.Row="1" DataContext="{Binding Unstaged}" IsVisible="{Binding $parent[UserControl].((vm:StagingViewModel)DataContext).HasChanges}" />
-    <v:FileListView Grid.Row="2" DataContext="{Binding Staged}" IsVisible="{Binding $parent[UserControl].((vm:StagingViewModel)DataContext).HasChanges}" />
+    <!-- Moves the line between the lists; the share is saved (StagingView.axaml.cs) -->
+    <GridSplitter Grid.Row="2" Height="1" ResizeDirection="Rows" Name="ListsSplitter" IsVisible="{Binding HasChanges}" />
+    <v:FileListView Grid.Row="3" DataContext="{Binding Staged}" IsVisible="{Binding $parent[UserControl].((vm:StagingViewModel)DataContext).HasChanges}" />
 
-    <GridSplitter Grid.Row="3" Height="1" ResizeDirection="Rows" Name="CommitSplitter" />
+    <GridSplitter Grid.Row="4" Height="1" ResizeDirection="Rows" Name="CommitSplitter" />
 
     <!-- Commit form -->
-    <Grid Grid.Row="4" RowDefinitions="Auto,*,Auto" Margin="12" MinHeight="140">
+    <Grid Grid.Row="5" RowDefinitions="Auto,*,Auto" Margin="12" MinHeight="140">
       <TextBox Grid.Row="0" c:Anonymize.Mode="Scramble" Text="{Binding Summary}" PlaceholderText="{Binding SummaryPlaceholder}" Name="SummaryBox" />
       <TextBox Grid.Row="1" c:Anonymize.Mode="Scramble" Text="{Binding Description}" PlaceholderText="Description" AcceptsReturn="True" TextWrapping="Wrap"
                VerticalContentAlignment="Top" FontSize="12" Margin="0,8" />

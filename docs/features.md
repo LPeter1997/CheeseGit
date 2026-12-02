@@ -16,7 +16,8 @@ How each part of the app behaves, and why where it is not obvious. Tests named h
 
 - Unstaged and staged lists with a name filter, per-file +/− totals, and stage, unstage or discard per file, for
   all, or per line in the diff. Holding Shift turns the arrows into discard. Up/Down move within a list.
-  Right-clicking a file copies its path or name.
+  Right-clicking a file copies its path or name. The line between the two lists drags to resize them (the
+  share is remembered), as does the one above the commit form.
 - Staging a conflicted file that still has markers asks first ("Stage anyway").
 - Commit with a summary and description (Ctrl+Enter), an empty commit, and undo of the last commit when it is not
   pushed. Undoing a merge commit resets to the first parent: the merge becomes ordinary staged changes.

@@ -74,6 +74,66 @@ public class LayoutTests
     }
 
     [AvaloniaFact]
+    public async Task Dragging_the_line_between_the_staging_lists_resizes_them_and_is_remembered()
+    {
+        using var repo = Repo();
+        repo.Write("a.txt", "changed\n");
+        var settings = new AppSettings { OpenRepositories = [repo.Path] };
+        var main = AppHarness.CreateMain(settings);
+        var window = new MainWindow { Width = 1280, Height = 700, DataContext = main };
+        window.Show();
+        await AppHarness.Until(() => main.Tabs.Count == 1 && main.Tabs[0].IsLoaded && main.Tabs[0].Staging.HasChanges, "the changes to load");
+        window.UpdateLayout();
+        try
+        {
+            var staging = window.GetVisualDescendants().OfType<Views.StagingView>().Single();
+            var layout = staging.FindControl<Grid>("Layout")!;
+            var splitter = staging.FindControl<GridSplitter>("ListsSplitter")!;
+            var unstagedBefore = layout.RowDefinitions[1].ActualHeight;
+            var stagedBefore = layout.RowDefinitions[3].ActualHeight;
+            Assert.Equal(unstagedBefore, stagedBefore, tolerance: 1);
+
+            var start = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, 0), window)!.Value;
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(start + new Point(0, 60));
+            window.MouseUp(start + new Point(0, 60), MouseButton.Left);
+            window.UpdateLayout();
+
+            Assert.Equal(unstagedBefore + 60, layout.RowDefinitions[1].ActualHeight, tolerance: 1);
+            Assert.Equal(stagedBefore - 60, layout.RowDefinitions[3].ActualHeight, tolerance: 1);
+            var share = (unstagedBefore + 60) / (unstagedBefore + stagedBefore);
+            Assert.Equal(share, main.Settings.UnstagedListShare, tolerance: 0.01);
+
+            // Proportional, so a taller window keeps the split.
+            window.Height = 900;
+            window.UpdateLayout();
+            var unstaged = layout.RowDefinitions[1].ActualHeight;
+            Assert.Equal(share, unstaged / (unstaged + layout.RowDefinitions[3].ActualHeight), tolerance: 0.01);
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        // A new window opens with the saved split.
+        var reopened = AppHarness.CreateMain(main.Settings);
+        var second = new MainWindow { Width = 1280, Height = 700, DataContext = reopened };
+        second.Show();
+        await AppHarness.Until(() => reopened.Tabs.Count == 1 && reopened.Tabs[0].IsLoaded && reopened.Tabs[0].Staging.HasChanges, "the changes to load");
+        second.UpdateLayout();
+        try
+        {
+            var layout = second.GetVisualDescendants().OfType<Views.StagingView>().Single().FindControl<Grid>("Layout")!;
+            var unstaged = layout.RowDefinitions[1].ActualHeight;
+            Assert.Equal(main.Settings.UnstagedListShare, unstaged / (unstaged + layout.RowDefinitions[3].ActualHeight), tolerance: 0.01);
+        }
+        finally
+        {
+            second.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task A_short_drag_is_a_click()
     {
         using var a = Repo();
