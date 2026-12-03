@@ -44,8 +44,6 @@
         </ListBox>
       </Panel>
 
-      <GridSplitter Grid.Column="1" Width="1" ResizeDirection="Columns" />
-
       <Panel Grid.Column="2">
         <TextBlock Classes="muted" Text="Select a file to view its diff." HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Diff.ShowPlaceholder}" />
         <TextBlock Classes="muted" Text="{Binding Diff.Message}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="480"
@@ -57,6 +55,9 @@
                       MatchCount="{Binding Diff.MatchCount, Mode=OneWayToSource}" />
         </ScrollViewer>
       </Panel>
+
+      <!-- After both panes, so its grab area lies on top of them (App.axaml) -->
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
     </Grid>
   </Panel>
 

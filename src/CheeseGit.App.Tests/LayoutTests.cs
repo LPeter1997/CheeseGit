@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Media.Transformation;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CheeseGit.App.Controls;
 using CheeseGit.App.Services;
@@ -93,7 +94,8 @@ public class LayoutTests
             var stagedBefore = layout.RowDefinitions[3].ActualHeight;
             Assert.Equal(unstagedBefore, stagedBefore, tolerance: 1);
 
-            var start = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, 0), window)!.Value;
+            // 3 px below the line: the edge of the grab area.
+            var start = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, splitter.Bounds.Height / 2 + 3), window)!.Value;
             window.MouseDown(start, MouseButton.Left);
             window.MouseMove(start + new Point(0, 60));
             window.MouseUp(start + new Point(0, 60), MouseButton.Left);
@@ -130,6 +132,61 @@ public class LayoutTests
         finally
         {
             second.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Splitters_take_one_pixel_of_layout_but_can_be_grabbed_three_pixels_either_side()
+    {
+        using var repo = Repo();
+        repo.Write("a.txt", "changed\n");
+        var settings = new AppSettings { OpenRepositories = [repo.Path] };
+        var main = AppHarness.CreateMain(settings);
+        var window = new MainWindow { Width = 1280, Height = 700, DataContext = main };
+        window.Show();
+        await AppHarness.Until(() => main.Tabs.Count == 1 && main.Tabs[0].IsLoaded && main.Tabs[0].Staging.HasChanges, "the changes to load");
+        window.UpdateLayout();
+        try
+        {
+            void Check(GridSplitter splitter)
+            {
+                // Hit testing uses the last rendered frame.
+                for (var i = 0; i < 3; i++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                }
+                var rows = splitter.ResizeDirection == GridResizeDirection.Rows;
+                var grid = (Grid)splitter.Parent!;
+                var space = rows ? grid.RowDefinitions[Grid.GetRow(splitter)].ActualHeight : grid.ColumnDefinitions[Grid.GetColumn(splitter)].ActualWidth;
+                Assert.Equal(1, space, tolerance: 0.01);
+                var mid = new Point(splitter.Bounds.Width / 2, splitter.Bounds.Height / 2);
+                foreach (var offset in new[] { -3.0, 0, 3 })
+                {
+                    var at = splitter.TranslatePoint(mid + (rows ? new Point(0, offset) : new Point(offset, 0)), window)!.Value;
+                    var hit = window.InputHitTest(at) as Visual;
+                    Assert.True(hit is not null && (hit == splitter || hit.FindAncestorOfType<GridSplitter>() == splitter),
+                        $"{splitter.Name ?? "splitter"} not hit {offset} px off its line, got {string.Join(" < ", hit!.GetVisualAncestors().Prepend(hit).Take(8).Select(v => v.GetType().Name + "#" + (v as Control)?.Name))} splitter bounds {splitter.Bounds}");
+                }
+            }
+
+            foreach (var name in new[] { "ListsSplitter", "CommitSplitter", "PanelSplitter" })
+                Check(window.GetVisualDescendants().OfType<GridSplitter>().Single(s => s.Name == name));
+
+
+            // The commit details' splitter, between its file list and diff.
+            var tab = main.Tabs[0];
+            tab.LeftTab = LeftPanelTab.History;
+            await AppHarness.Until(() => tab.History.Rows.Count > 0, "the history to load");
+            tab.History.Select(tab.History.Rows[^1]);
+            await AppHarness.Until(() => tab.History.Details.HasSubject, "the commit details");
+            window.UpdateLayout();
+            Check(window.GetVisualDescendants().OfType<Views.ChangeDetailsView>().Single(v => v.IsEffectivelyVisible)
+                .GetVisualDescendants().OfType<GridSplitter>().Single());
+        }
+        finally
+        {
+            window.Close();
         }
     }
 

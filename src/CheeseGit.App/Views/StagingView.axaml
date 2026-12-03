@@ -26,11 +26,11 @@
     </Border>
 
     <v:FileListView Grid.Row="1" DataContext="{Binding Unstaged}" IsVisible="{Binding $parent[UserControl].((vm:StagingViewModel)DataContext).HasChanges}" />
-    <!-- Moves the line between the lists; the share is saved (StagingView.axaml.cs) -->
-    <GridSplitter Grid.Row="2" Height="1" ResizeDirection="Rows" Name="ListsSplitter" IsVisible="{Binding HasChanges}" />
     <v:FileListView Grid.Row="3" DataContext="{Binding Staged}" IsVisible="{Binding $parent[UserControl].((vm:StagingViewModel)DataContext).HasChanges}" />
 
-    <GridSplitter Grid.Row="4" Height="1" ResizeDirection="Rows" Name="CommitSplitter" />
+    <!-- After the lists, so the splitters' grab areas lie on top of them (App.axaml). The lists' share is saved (StagingView.axaml.cs). -->
+    <GridSplitter Grid.Row="2" ResizeDirection="Rows" Name="ListsSplitter" IsVisible="{Binding HasChanges}" />
+    <GridSplitter Grid.Row="4" ResizeDirection="Rows" Name="CommitSplitter" />
 
     <!-- Commit form -->
     <Grid Grid.Row="5" RowDefinitions="Auto,*,Auto" Margin="12" MinHeight="140">

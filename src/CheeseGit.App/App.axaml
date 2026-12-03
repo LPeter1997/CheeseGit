@@ -278,11 +278,35 @@
       <Setter Property="TextWrapping" Value="NoWrap" />
     </Style>
 
-    <!-- Splitters: a 1 px line that shows the accent when hovered (old app's resize handles). -->
+    <!-- Splitters: a 1 px line that shows the accent when hovered (old app's resize handles). The control is 7 px
+         and its margins take 6 of them back, so it takes 1 px of layout but can be grabbed 3 px either side of the
+         line: a 1 px hit area was hard to hit. It overlaps its neighbours, so it must come after them in the
+         markup to be on top for hit testing. -->
     <Style Selector="GridSplitter">
       <Setter Property="Background" Value="{DynamicResource Border}" />
-      <Setter Property="MinWidth" Value="1" />
-      <Setter Property="MinHeight" Value="1" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel Background="Transparent">
+            <Border Name="PART_Line" Background="{TemplateBinding Background}" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="GridSplitter[ResizeDirection=Rows]">
+      <Setter Property="Height" Value="7" />
+      <Setter Property="Margin" Value="0,-3" />
+      <Setter Property="Cursor" Value="SizeNorthSouth" />
+    </Style>
+    <Style Selector="GridSplitter[ResizeDirection=Rows] /template/ Border#PART_Line">
+      <Setter Property="Height" Value="1" />
+    </Style>
+    <Style Selector="GridSplitter[ResizeDirection=Columns]">
+      <Setter Property="Width" Value="7" />
+      <Setter Property="Margin" Value="-3,0" />
+      <Setter Property="Cursor" Value="SizeWestEast" />
+    </Style>
+    <Style Selector="GridSplitter[ResizeDirection=Columns] /template/ Border#PART_Line">
+      <Setter Property="Width" Value="1" />
     </Style>
     <Style Selector="GridSplitter:pointerover">
       <Setter Property="Background" Value="{DynamicResource AccentStrong}" />

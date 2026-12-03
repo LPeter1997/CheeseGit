@@ -361,8 +361,6 @@
         <v:StashListView Grid.Row="1" DataContext="{Binding Stash}" IsVisible="{Binding $parent[UserControl].((vm:RepoTabViewModel)DataContext).IsStashTab}" />
       </Grid>
 
-      <GridSplitter Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Width="1" ResizeDirection="Columns" Name="PanelSplitter" />
-
       <!-- Diff panel: the staging diff, or the selected commit's (stash entry's) files and diff -->
       <v:ChangeDetailsView Grid.Row="2" Grid.Column="2" DataContext="{Binding History.Details}" IsVisible="{Binding $parent[UserControl].((vm:RepoTabViewModel)DataContext).IsHistoryTab}" />
       <v:ChangeDetailsView Grid.Row="2" Grid.Column="2" DataContext="{Binding Stash.Details}" IsVisible="{Binding $parent[UserControl].((vm:RepoTabViewModel)DataContext).IsStashTab}" />
@@ -393,6 +391,9 @@
         </DockPanel>
       </Panel>
       </DockPanel>
+
+      <!-- After both panels, so its grab area lies on top of them (App.axaml); before the blocking overlay, which covers it -->
+      <GridSplitter Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" ResizeDirection="Columns" Name="PanelSplitter" />
 
       <!-- A switch, merge, … in progress (RepoTabViewModel.BlockingOperation): input waits until the views have caught up.
            The hit-test layer is there at once; the dimming and the label fade in only if it takes a while. -->
