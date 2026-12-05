@@ -215,6 +215,26 @@ public class GitRunnerTests
     }
 
     [Fact]
+    public async Task A_cancelled_command_is_cancelled_not_failed()
+    {
+        // A background refresh is cancelled when an operation starts. If the kill landed before the output was read,
+        // the killed git's exit code came back as a failure, and the refresh showed it as an error alert.
+        // The race is timing-dependent (seen on Windows only), so cancel at several points, many times.
+        using var repo = TempRepo.Init();
+        for (var i = 0; i < 24; i++)
+        {
+            using var cts = new CancellationTokenSource();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var task = repo.Git.RunCheckedAsync("Slow", repo.Path, ["-c", "alias.slow=!sleep 5", "slow"], ct: cts.Token);
+            await Task.Delay(i % 8 * 5);
+            cts.Cancel();
+            var e = await Record.ExceptionAsync(() => task);
+            Assert.True(e is OperationCanceledException, $"Attempt {i}: {e?.GetType().Name}: {e?.Message}");
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(4), $"Attempt {i}: the process was not killed");
+        }
+    }
+
+    [Fact]
     public async Task Cat_file_reads_commits_and_blobs_and_survives_misses()
     {
         using var repo = TempRepo.Init();

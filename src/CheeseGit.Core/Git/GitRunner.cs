@@ -204,6 +204,7 @@ public sealed class GitRunner(string gitExecutable = "git")
         var stdout = await stdoutTask;
         var stderr = await stderrTask;
         await proc.WaitForExitAsync(ct);
+        ThrowIfKilled(proc, ct);
 
         var result = new GitResult(args, proc.ExitCode, stdout, stderr, sw.Elapsed);
         this.Invoked?.Invoke(new GitInvocation(workingDirectory, args, access, result.ExitCode, started, sw.Elapsed, stderr, CurrentOperation.Value));
@@ -251,6 +252,7 @@ public sealed class GitRunner(string gitExecutable = "git")
         await Task.Run(() => SplitRecords(proc.StandardOutput.BaseStream, separator, handler), ct);
         var stderr = await stderrTask;
         await proc.WaitForExitAsync(ct);
+        ThrowIfKilled(proc, ct);
 
         this.Invoked?.Invoke(new GitInvocation(workingDirectory, args, access, proc.ExitCode, started, sw.Elapsed, stderr, CurrentOperation.Value));
         return new GitResult(args, proc.ExitCode, [], stderr, sw.Elapsed);
@@ -383,6 +385,16 @@ public sealed class GitRunner(string gitExecutable = "git")
             kept.Write(CollectionsMarshal.AsSpan(line));
         }
         return kept.ToArray();
+    }
+
+    /// <summary>
+    /// A cancelled git that did not succeed was killed: report the cancellation, not its exit code. The output can
+    /// reach its end and <see cref="Process.WaitForExitAsync"/> returns normally once the process is gone, even with
+    /// the token cancelled; seen on Windows, where a cancelled background refresh then showed as an error alert.
+    /// </summary>
+    private static void ThrowIfKilled(Process proc, CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested && proc.ExitCode != 0) throw new OperationCanceledException(ct);
     }
 
     private static void TryKill(Process proc)
