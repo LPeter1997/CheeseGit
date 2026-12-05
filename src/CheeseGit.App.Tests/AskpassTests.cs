@@ -157,13 +157,25 @@ public class AskpassTests
 
         public BasicAuthServer()
         {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-            this.Url = $"http://127.0.0.1:{port}/repo.git";
-            this.listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-            this.listener.Start();
+            // A free port can be taken by someone else before the listener starts: try a few.
+            for (var attempt = 1; ; attempt++)
+            {
+                var probe = new TcpListener(IPAddress.Loopback, 0);
+                probe.Start();
+                var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+                probe.Stop();
+                this.listener.Prefixes.Clear();
+                this.listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+                try
+                {
+                    this.listener.Start();
+                    this.Url = $"http://127.0.0.1:{port}/repo.git";
+                    break;
+                }
+                catch (HttpListenerException) when (attempt < 5)
+                {
+                }
+            }
             _ = Task.Run(this.ServeAsync);
         }
 
@@ -213,10 +225,10 @@ public class AskpassTests
             }
         }
 
-        public void Dispose()
-        {
-            this.listener.Stop();
-            this.listener.Close();
-        }
+        /// <summary>
+        /// Close only. On Linux and macOS, <c>Stop</c> already gives the port back, and a <c>Close</c> after it binds the
+        /// port again to look it up: that failed with "Address already in use" when another test held the port by then.
+        /// </summary>
+        public void Dispose() => this.listener.Close();
     }
 }

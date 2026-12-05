@@ -72,5 +72,9 @@ public sealed class AppHarness : IDisposable
         }
     }
 
+    /// <summary>Asserts that no alert is showing, and names the alerts if one is: xUnit's own message cuts them off.</summary>
+    public static void NoAlerts(MainViewModel main) =>
+        Assert.True(main.Alerts.Count == 0, $"Unexpected alerts: [{string.Join("; ", main.Alerts.Select(a => a.Message))}]");
+
     public void Dispose() => this.Main.Dispose();
 }

@@ -93,7 +93,7 @@ public sealed class DesktopEntryTests : IDisposable
         using (var main = this.Main(new AppSettings { DesktopEntryDismissed = true }))
         {
             main.CheckDesktopEntry();
-            Assert.Empty(main.Alerts);
+            AppHarness.NoAlerts(main);
             Assert.True(main.CanRegisterDesktopEntry); // The options menu still offers it.
         }
     }
