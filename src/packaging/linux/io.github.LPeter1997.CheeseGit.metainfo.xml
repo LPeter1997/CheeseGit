@@ -24,9 +24,9 @@
     </ul>
   </description>
   <launchable type="desktop-id">io.github.LPeter1997.CheeseGit.desktop</launchable>
-  <url type="homepage">https://github.com/LPeter1997/CheeseGit</url>
-  <url type="bugtracker">https://github.com/LPeter1997/CheeseGit/issues</url>
-  <url type="vcs-browser">https://github.com/LPeter1997/CheeseGit</url>
+  <url type="homepage">https://github.com/CheeseSolutions/CheeseGit</url>
+  <url type="bugtracker">https://github.com/CheeseSolutions/CheeseGit/issues</url>
+  <url type="vcs-browser">https://github.com/CheeseSolutions/CheeseGit</url>
   <content_rating type="oars-1.1" />
   <provides>
     <binary>cheesegit</binary>

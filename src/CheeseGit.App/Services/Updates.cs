@@ -41,9 +41,9 @@ public interface IUpdateService
 /// <summary>Where releases are published: GitHub, like the old app's updater (decided 2026-11-02).</summary>
 public static class ReleaseSource
 {
-    public const string RepositoryUrl = "https://github.com/LPeter1997/CheeseGit";
+    public const string RepositoryUrl = "https://github.com/CheeseSolutions/CheeseGit";
 
-    public const string LatestReleaseApi = "https://api.github.com/repos/LPeter1997/CheeseGit/releases/latest";
+    public const string LatestReleaseApi = "https://api.github.com/repos/CheeseSolutions/CheeseGit/releases/latest";
 
     /// <summary>
     /// <c>CHEESEGIT_UPDATE_SOURCE</c>: a folder or URL with vpk's output (releases.&lt;channel&gt;.json and the

@@ -13,7 +13,7 @@ description: |
   Staging (down to single lines), diffs, a history graph, branches, remotes,
   merge, revert, cherry-pick, stash and conflict resolution.
 vendor: Peter Lenkefi
-homepage: https://github.com/LPeter1997/CheeseGit
+homepage: https://github.com/CheeseSolutions/CheeseGit
 license: MIT
 contents:
   # tree keeps the folder (and the package owns it); a plain directory source is globbed flat.

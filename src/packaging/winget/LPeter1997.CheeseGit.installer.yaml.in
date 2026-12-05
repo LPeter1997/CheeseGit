@@ -14,10 +14,10 @@ UpgradeBehavior: install
 ReleaseDate: @DATE@
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/LPeter1997/CheeseGit/releases/download/v@VERSION@/CheeseGit-win-x64-Setup.exe
+    InstallerUrl: https://github.com/CheeseSolutions/CheeseGit/releases/download/v@VERSION@/CheeseGit-win-x64-Setup.exe
     InstallerSha256: @SHA256_WIN_X64@
   - Architecture: arm64
-    InstallerUrl: https://github.com/LPeter1997/CheeseGit/releases/download/v@VERSION@/CheeseGit-win-arm64-Setup.exe
+    InstallerUrl: https://github.com/CheeseSolutions/CheeseGit/releases/download/v@VERSION@/CheeseGit-win-arm64-Setup.exe
     InstallerSha256: @SHA256_WIN_ARM64@
 ManifestType: installer
 ManifestVersion: 1.9.0

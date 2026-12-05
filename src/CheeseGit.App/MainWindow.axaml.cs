@@ -200,7 +200,7 @@ public partial class MainWindow : Window, IPlatformServices
                 await vm.Updater.UpdateOnExitCommand.ExecuteAsync(null);
                 break;
             case "whats-new":
-                vm.ShowWhatsNew("1.1.0", "## Highlights\n\n- **Updates** install from inside the app: *Update now*, *On exit* or *Skip*.\n- The Windows build ships as `Setup.exe` and a portable zip.\n\n### Fixes\n\n- File rows show the stage and unstage arrows.\n\nSee [the release page](https://github.com/LPeter1997/CheeseGit/releases) for details.");
+                vm.ShowWhatsNew("1.1.0", "## Highlights\n\n- **Updates** install from inside the app: *Update now*, *On exit* or *Skip*.\n- The Windows build ships as `Setup.exe` and a portable zip.\n\n### Fixes\n\n- File rows show the stage and unstage arrows.\n\nSee [the release page](https://github.com/CheeseSolutions/CheeseGit/releases) for details.");
                 break;
             case "about": vm.ShowAboutCommand.Execute(null); break;
             case "report": await vm.ReportProblemCommand.ExecuteAsync(null); break;
