@@ -167,7 +167,7 @@ public class BranchListTests
         Assert.Null(app.Main.Dialog);
         Assert.Equal("", repo.Raw("for-each-ref", "refs/heads/feature").Trim());
         Assert.Equal("", bare.Raw("for-each-ref", "refs/heads/feature").Trim());
-        Assert.Empty(app.Main.Alerts);
+        AppHarness.NoAlerts(app.Main);
     }
 
     [AvaloniaFact]

@@ -83,7 +83,7 @@ public sealed class UpdaterTests
         var fake = new FakeUpdates { CheckFails = new HttpRequestException("offline") };
         using var main = CreateMain(fake);
         await main.Updater.CheckOnStartAsync();
-        Assert.Empty(main.Alerts);
+        AppHarness.NoAlerts(main);
         await main.Updater.CheckNowCommand.ExecuteAsync(null);
         var alert = Assert.Single(main.Alerts);
         Assert.True(alert.IsError);

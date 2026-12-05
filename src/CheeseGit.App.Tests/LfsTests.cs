@@ -321,6 +321,6 @@ public class LfsTests
         await app.Tab.BranchList.SwitchAsync(app.Tab.BranchList.Items.OfType<LocalBranchRow>().Single(r => r.Name == branch));
         Assert.Equal(v2, File.ReadAllBytes(repo.FullPath("hero.png")));
         Assert.Equal("", repo.Raw("status", "--porcelain").Trim());
-        Assert.Empty(app.Main.Alerts);
+        AppHarness.NoAlerts(app.Main);
     }
 }

@@ -58,7 +58,7 @@ public class SwitchChangesTests
         Assert.Equal(main, repo.CurrentBranch());
         Assert.Equal(dirty, Porcelain(repo));
         await AppHarness.Until(() => app.Tab.StashCount == 0, "the stash entry to go");
-        Assert.Empty(app.Main.Alerts);
+        AppHarness.NoAlerts(app.Main);
     }
 
     [AvaloniaFact]
@@ -117,7 +117,7 @@ public class SwitchChangesTests
         Assert.Equal("other", repo.CurrentBranch());
         Assert.Equal("1 here\n2\n3\n4\n5\n6\n7\n8 on other\n", File.ReadAllText(Path.Combine(repo.Path, "a.txt")).Replace("\r", ""));
         await AppHarness.Until(() => app.Tab.StashCount == 0 && app.UnstagedPaths.Count == 1, "the merged change");
-        Assert.Empty(app.Main.Alerts);
+        AppHarness.NoAlerts(app.Main);
 
         // Back to main, which changes line 8 the other way: a conflict pauses the switch and opens the
         // conflict dialog, with the stash kept. A toast alone was missed and left the markers in the files.

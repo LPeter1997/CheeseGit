@@ -68,7 +68,7 @@ public class RemoteTests
         // A fast-forward leaves nothing to do; with merge.ff=false (the merge profile) the merge commit is to push.
         await AppHarness.Until(() => remote.Action is RemoteAction.Fetch or RemoteAction.Push, "the pull to show");
         Assert.Equal(repo.Head() == other.Head() ? RemoteAction.Fetch : RemoteAction.Push, remote.Action);
-        Assert.Empty(app.Main.Alerts);
+        AppHarness.NoAlerts(app.Main);
     }
 
     [AvaloniaFact]
@@ -185,7 +185,7 @@ public class RemoteTests
         await fetching;
         Assert.False(remote.Busy);
         Assert.True(sw.ElapsedMilliseconds < 10_000, $"cancelling took {sw.ElapsedMilliseconds} ms");
-        Assert.Empty(app.Main.Alerts);
+        AppHarness.NoAlerts(app.Main);
     }
 
     [AvaloniaFact]
