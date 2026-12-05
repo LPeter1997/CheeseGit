@@ -28,6 +28,10 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
+  <!-- Licences travel with every build (Velopack, AppImage, macOS bundle, distro tarball). -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../../LICENSE;$(MSBuildThisFileDirectory)../../THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="CheeseGit.App.Tests" />
   </ItemGroup>

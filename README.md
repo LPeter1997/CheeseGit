@@ -3,7 +3,7 @@
 [![Latest release](https://img.shields.io/github/v/release/CheeseSolutions/CheeseGit?label=release)](https://github.com/CheeseSolutions/CheeseGit/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/CheeseSolutions/CheeseGit/total)](https://github.com/CheeseSolutions/CheeseGit/releases)
 [![CI](https://github.com/CheeseSolutions/CheeseGit/actions/workflows/ci.yml/badge.svg)](https://github.com/CheeseSolutions/CheeseGit/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/CheeseSolutions/CheeseGit)](LICENSE)
+[![License: GPL-3.0-or-later](https://img.shields.io/github/license/CheeseSolutions/CheeseGit)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-informational)
 
 CheeseGit is a completely free and open-source git GUI client. It aims to give you the same experience on every
@@ -68,4 +68,5 @@ dotnet publish CheeseGit.App -c Release -r linux-x64 -o out   # or win-x64, osx-
 
 ## License
 
-[MIT](LICENSE)
+[GPL-3.0-or-later](LICENSE). Versions up to 0.8.2 were released under the MIT licence. The bundled components
+and their licences are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

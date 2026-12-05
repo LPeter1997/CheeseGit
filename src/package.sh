@@ -71,7 +71,7 @@ if [ "$os" = linux ]; then
     sed "s|<!-- @RELEASES@ -->|<release version=\"$version\" date=\"$(date -u +%Y-%m-%d)\" />|" \
         packaging/linux/$id.metainfo.xml > "$top/share/metainfo/$id.metainfo.xml"
     cp CheeseGit.App/Assets/icon.png "$top/share/icons/hicolor/512x512/apps/$id.png"
-    cp ../LICENSE "$top/share/licenses/cheesegit/"
+    cp ../LICENSE ../THIRD-PARTY-NOTICES.md "$top/share/licenses/cheesegit/"
     tarball="$releases/cheesegit-$version-linux-$arch.tar.gz"
     tar -C "$out/distro" -czf "$tarball" "cheesegit-$version"
 

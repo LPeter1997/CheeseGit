@@ -6,7 +6,7 @@ Publisher: Peter Lenkefi
 PublisherUrl: https://github.com/LPeter1997
 PackageName: CheeseGit
 PackageUrl: https://github.com/CheeseSolutions/CheeseGit
-License: MIT
+License: GPL-3.0-or-later
 LicenseUrl: https://github.com/CheeseSolutions/CheeseGit/blob/master/LICENSE
 ShortDescription: A git client for every desktop
 Description: CheeseGit is a free git client that stays fast on large repositories. Stage files or single lines, browse the history graph, manage branches and remotes, merge, revert, cherry-pick and stash, and resolve conflicts.

@@ -14,7 +14,7 @@ description: |
   merge, revert, cherry-pick, stash and conflict resolution.
 vendor: Peter Lenkefi
 homepage: https://github.com/CheeseSolutions/CheeseGit
-license: MIT
+license: GPL-3.0-or-later
 contents:
   # tree keeps the folder (and the package owns it); a plain directory source is globbed flat.
   - src: ./lib
@@ -39,6 +39,9 @@ contents:
   - src: ./share/licenses/cheesegit/LICENSE
     dst: /usr/share/doc/cheesegit/copyright
     packager: deb
+  # Every bundled component and its licence.
+  - src: ./share/licenses/cheesegit/THIRD-PARTY-NOTICES.md
+    dst: /usr/share/licenses/cheesegit/THIRD-PARTY-NOTICES.md
 overrides:
   deb:
     depends:
