@@ -196,12 +196,25 @@ public class MergePhase5Tests
         // Every other tool that can do without a base gets the two sides and the output.
         foreach (var tool in registry.Available().Where(t => t.Id is not ("vscode" or "visualstudio")))
         {
-            var args = (await registry.OpenAsync(tool, git, "same.cs")).ArgumentList;
+            var args = ToolArguments(await registry.OpenAsync(tool, git, "same.cs"));
             Assert.DoesNotContain(args, a => a.EndsWith("same.BASE.cs", StringComparison.Ordinal));
             Assert.Contains(args, a => a.EndsWith("same.LOCAL.cs", StringComparison.Ordinal));
             Assert.Contains(args, a => a.EndsWith("same.REMOTE.cs", StringComparison.Ordinal));
             Assert.Contains(args, a => a.Contains(merged, StringComparison.Ordinal));
         }
+    }
+
+    /// <summary>
+    /// The tool's own arguments. On macOS a terminal tool starts as <c>open -a Terminal merge.command</c>,
+    /// so its arguments are the quoted words after the program in that script.
+    /// </summary>
+    private static IReadOnlyList<string> ToolArguments(ProcessStartInfo psi)
+    {
+        if (psi.FileName != "open" || psi.ArgumentList is not ["-a", "Terminal", var script]) return [.. psi.ArgumentList];
+        var exec = File.ReadAllLines(script).Single(l => l.StartsWith("exec ", StringComparison.Ordinal));
+        var words = System.Text.RegularExpressions.Regex.Matches(exec, @"'((?:[^']|'\\'')*)'")
+            .Select(m => m.Groups[1].Value.Replace("'\\''", "'", StringComparison.Ordinal));
+        return [.. words.Skip(1)];
     }
 
     [Fact]

@@ -88,6 +88,11 @@ public sealed partial class CommitRow(HistoryViewModel owner, int row, Oid oid) 
         return true;
     }
 
+    /// <summary>The read failed: the row asks again the next time it is drawn. UI thread only.</summary>
+    internal void RequestFailed() => this.requested = false;
+
+    internal bool IsRequested => this.requested;
+
     internal void Deliver(CommitInfo info, CommitStats? stats)
     {
         this.info = info;
@@ -736,7 +741,18 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
                 do
                 {
                     if (!this.requests.TryPop(out var row)) continue;
-                    var info = this.infoCache.GetOrAdd(row.Oid, oid => repo.GetCommit(oid) ?? Missing(oid));
+                    CommitInfo info;
+                    try
+                    {
+                        info = this.infoCache.GetOrAdd(row.Oid, oid => repo.GetCommit(oid) ?? Missing(oid));
+                    }
+                    catch (Exception e) when (e is IOException or GitException)
+                    {
+                        // cat-file died and could not restart (the repository was moved or deleted, the
+                        // process was killed). Nothing is cached: the row asks again when it is next drawn.
+                        Dispatcher.UIThread.Post(row.RequestFailed);
+                        continue;
+                    }
                     batch.Add((row, info));
                 }
                 while (batch.Count < 256 && this.pending.Wait(0));
