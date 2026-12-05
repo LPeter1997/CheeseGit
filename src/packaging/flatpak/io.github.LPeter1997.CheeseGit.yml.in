@@ -47,9 +47,9 @@ modules:
     sources:
       - type: archive
         only-arches: [x86_64]
-        url: https://github.com/LPeter1997/CheeseGit/releases/download/v@VERSION@/cheesegit-@VERSION@-linux-x64.tar.gz
+        url: https://github.com/CheeseSolutions/CheeseGit/releases/download/v@VERSION@/cheesegit-@VERSION@-linux-x64.tar.gz
         sha256: '@SHA256_X64@'
       - type: archive
         only-arches: [aarch64]
-        url: https://github.com/LPeter1997/CheeseGit/releases/download/v@VERSION@/cheesegit-@VERSION@-linux-arm64.tar.gz
+        url: https://github.com/CheeseSolutions/CheeseGit/releases/download/v@VERSION@/cheesegit-@VERSION@-linux-arm64.tar.gz
         sha256: '@SHA256_ARM64@'

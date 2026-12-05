@@ -5,9 +5,9 @@ PackageLocale: en-US
 Publisher: Peter Lenkefi
 PublisherUrl: https://github.com/LPeter1997
 PackageName: CheeseGit
-PackageUrl: https://github.com/LPeter1997/CheeseGit
+PackageUrl: https://github.com/CheeseSolutions/CheeseGit
 License: MIT
-LicenseUrl: https://github.com/LPeter1997/CheeseGit/blob/master/LICENSE
+LicenseUrl: https://github.com/CheeseSolutions/CheeseGit/blob/master/LICENSE
 ShortDescription: A git client for every desktop
 Description: CheeseGit is a free git client that stays fast on large repositories. Stage files or single lines, browse the history graph, manage branches and remotes, merge, revert, cherry-pick and stash, and resolve conflicts.
 Moniker: cheesegit
@@ -15,6 +15,6 @@ Tags:
   - git
   - version-control
   - gui
-ReleaseNotesUrl: https://github.com/LPeter1997/CheeseGit/releases/tag/v@VERSION@
+ReleaseNotesUrl: https://github.com/CheeseSolutions/CheeseGit/releases/tag/v@VERSION@
 ManifestType: defaultLocale
 ManifestVersion: 1.9.0

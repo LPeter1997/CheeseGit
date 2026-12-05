@@ -2,7 +2,7 @@
 
 ## Decisions
 
-- **Releases live on GitHub** (`github.com/LPeter1997/CheeseGit`): the in-app updater reads them, and GitHub Actions
+- **Releases live on GitHub** (`github.com/CheeseSolutions/CheeseGit`): the in-app updater reads them, and GitHub Actions
   has runners for every RID. The working remote is Codeberg; GitHub gets `master` for CI and releases.
 - **Versions must be above 0.6.2**, the old Tauri app's last release in the same repository. Velopack ignores
   releases without its feed files, but the distro builds' notice compares tags and would offer the old app. Both
