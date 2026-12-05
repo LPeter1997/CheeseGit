@@ -443,4 +443,60 @@ public class HistoryTests
         var now = new DateTimeOffset(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
         Assert.Equal(expected, CommitRow.RelativeDate(now.AddMinutes(-minutesAgo), now));
     }
+
+    [AvaloniaFact]
+    public async Task The_history_survives_a_cat_file_that_dies_and_cannot_restart()
+    {
+        // The metadata reader runs on its own thread: an exception escaping it ended the process
+        // (seen on Windows CI as "cat-file closed its output").
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "finds the cat-file process through /proc");
+        using var repo = TempRepo.WithCommits(150);
+        using var app = await AppHarness.OpenAsync(repo);
+        var history = await ShowHistoryAsync(app);
+        await AppHarness.Until(() => history.Rows[0].Summary.Length > 0, "the first row's text");
+        var oldest = history.Rows[^1];
+        Assert.False(oldest.IsRequested);
+
+        // cat-file dies, and its restart fails because the repository is gone.
+        var git = Path.Combine(repo.Path, ".git");
+        Directory.Move(git, git + "-away");
+        var catFiles = CatFileProcesses(repo.Path);
+        Assert.NotEmpty(catFiles);
+        foreach (var pid in catFiles)
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            process.Kill();
+            process.WaitForExit();
+        }
+        Assert.Null(oldest.Info); // Requests it.
+        await AppHarness.Until(() => !oldest.IsRequested, "the failed read to be noted");
+        Assert.Equal("", oldest.Summary);
+
+        // Back again: the row asks once more when drawn, and the reader still runs.
+        Directory.Move(git + "-away", git);
+        await AppHarness.Until(() => oldest.Info is not null, "the row's text after the repository returns");
+        Assert.Equal("commit 0", oldest.Summary);
+    }
+
+    private static List<int> CatFileProcesses(string repoPath)
+    {
+        var found = new List<int>();
+        var root = TempRepo.RealPath(repoPath);
+        foreach (var dir in Directory.EnumerateDirectories("/proc"))
+        {
+            if (!int.TryParse(Path.GetFileName(dir), out var pid)) continue;
+            try
+            {
+                var cmdline = File.ReadAllText(Path.Combine(dir, "cmdline")).Split('\0');
+                if (!cmdline.Contains("cat-file") || !cmdline.Contains("--batch")) continue;
+                if (new DirectoryInfo(Path.Combine(dir, "cwd")).ResolveLinkTarget(returnFinalTarget: true)?.FullName is { } cwd
+                    && TempRepo.RealPath(cwd) == root) found.Add(pid);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Gone already, or another user's process.
+            }
+        }
+        return found;
+    }
 }
